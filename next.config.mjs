@@ -19,11 +19,7 @@ const nextConfig = {
       },
     ],
   },
-  experimental: {
-    turbopack: {
-      root: ".",
-    },
-  },
+  experimental: {},
 }
 
 export default nextConfig

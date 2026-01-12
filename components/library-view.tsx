@@ -39,6 +39,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
   const [uploadStatus, setUploadStatus] = useState("")
   const [isDragging, setIsDragging] = useState(false)
   const [librarySearchQuery, setLibrarySearchQuery] = useState("")
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
 
   const router = useRouter()
   const supabase = createClient()
@@ -219,6 +220,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
           setView(id)
           setSelectedAuthor(null)
         }
+        setIsSidebarOpen(false)
       }}
       className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between group transition-all duration-300 rounded-xl mb-0.5 ${active ? "bg-blue-600/10 text-blue-400 font-semibold" : "text-white/50 hover:bg-white/5 hover:text-white"
         }`}
@@ -232,9 +234,20 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
   )
 
   return (
-    <div className="flex h-screen bg-[#0a0a0b] text-white/90 overflow-hidden font-sans selection:bg-blue-500/30">
+    <div className="flex h-screen bg-[#0a0a0b] text-white/90 overflow-hidden font-sans selection:bg-blue-500/30 relative">
+      {/* Mobile Overlay */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 shrink-0 bg-black/20 border-r border-white/5 flex flex-col backdrop-blur-3xl">
+      <aside className={`
+        fixed inset-y-0 left-0 w-64 z-50 bg-black/40 border-r border-white/5 flex flex-col backdrop-blur-3xl transition-transform duration-300 lg:relative lg:translate-x-0
+        ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
+      `}>
         <div className="p-6 mb-2 flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-blue-500 flex items-center justify-center shadow-[0_0_20px_rgba(59,130,246,0.5)]">
             <BookOpen className="w-5 h-5 text-white" />
@@ -271,9 +284,17 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#1e1e1e]">
         {/* Top Toolbar */}
-        <header className="h-14 border-b border-white/5 flex items-center justify-between px-6 bg-black/20 backdrop-blur-md shrink-0">
+        <header className="h-14 border-b border-white/5 flex items-center justify-between px-4 lg:px-6 bg-black/20 backdrop-blur-md shrink-0">
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-white/40 hover:text-white hover:bg-white/5 rounded-xl transition-all" onClick={() => router.back()}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-white/40 hover:text-white lg:hidden"
+              onClick={() => setIsSidebarOpen(true)}
+            >
+              <Plus className="w-5 h-5 rotate-45" />
+            </Button>
+            <Button variant="ghost" size="icon" className="hidden sm:inline-flex h-9 w-9 text-white/40 hover:text-white hover:bg-white/5 rounded-xl transition-all" onClick={() => router.back()}>
               <ChevronLeft className="w-5 h-5" />
             </Button>
             <div className="h-4 w-px bg-white/10 mx-1" />
@@ -282,17 +303,29 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
             </Button>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="relative group">
+          <div className="flex items-center gap-2 lg:gap-4">
+            <div className="relative group hidden md:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 group-focus-within:text-blue-400 transition-colors" />
               <input
                 type="text"
-                placeholder="Поиск по названию или автору..."
-                className="bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500/50 w-72 transition-all hover:bg-white/8"
+                placeholder="Поиск..."
+                className="bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500/50 w-40 lg:w-72 transition-all hover:bg-white/8"
                 value={librarySearchQuery}
                 onChange={(e) => setLibrarySearchQuery(e.target.value)}
               />
             </div>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden text-white/40"
+              onClick={() => {
+                const q = prompt("Поиск книг:")
+                if (q !== null) setLibrarySearchQuery(q)
+              }}
+            >
+              <Search className="w-5 h-5" />
+            </Button>
 
             <input
               id="sidebar-file-input"
@@ -308,14 +341,14 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
             <Button
               disabled={isUploading}
               onClick={() => document.getElementById("sidebar-file-input")?.click()}
-              className="bg-blue-600 hover:bg-blue-500 text-white border-none shadow-[0_0_20px_rgba(59,130,246,0.3)] h-10 px-6 rounded-xl gap-2 font-semibold transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="bg-blue-600 hover:bg-blue-500 text-white border-none shadow-[0_0_20px_rgba(59,130,246,0.3)] h-9 px-3 lg:h-10 lg:px-6 rounded-xl gap-2 font-semibold transition-all"
             >
               {isUploading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Upload className="w-4 h-4" />
               )}
-              <span>{uploadStatus || "Добавить книгу"}</span>
+              <span className="hidden sm:inline">{uploadStatus || "Добавить"}</span>
             </Button>
           </div>
         </header>
@@ -342,18 +375,18 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
           )}
 
           {/* Header Section */}
-          <div className="mb-10 animate-in fade-in slide-in-from-top-4 duration-700">
+          <div className="mb-6 lg:mb-10 animate-in fade-in slide-in-from-top-4 duration-700">
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500/60 mb-2">
               <span className="w-8 h-px bg-blue-500/30" />
               Моя полка
             </div>
-            <h1 className="text-4xl font-bold tracking-tight text-white mb-2">
+            <h1 className="text-2xl lg:text-4xl font-bold tracking-tight text-white mb-2">
               {view === "authors" ? "Ваши авторы" : selectedAuthor ? selectedAuthor :
                 view === "recent_added" ? "Недавно добавленные" :
                   view === "recent_opened" ? "Вы читали" : "Библиотека"}
             </h1>
-            <p className="text-white/40 text-sm max-w-lg leading-relaxed">
-              {displayedBooks.length} {displayedBooks.length === 1 ? 'книга' : 'книг'} доступно для чтения прямо сейчас.
+            <p className="text-white/40 text-xs lg:text-sm max-w-lg leading-relaxed">
+              {displayedBooks.length} {displayedBooks.length === 1 ? 'книга' : 'книг'} доступно.
             </p>
           </div>
 
@@ -389,7 +422,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
               {view === "recent_opened" && <p className="text-sm">Начните читать книгу, чтобы она появилась здесь</p>}
             </div>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-8 gap-y-12 pb-20">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-8 lg:gap-x-8 lg:gap-y-12 pb-20">
               {displayedBooks.map((book) => {
                 const progress = book.reading_progress?.[0]
                 const progressPercent = progress ? Math.round((progress.current_page / book.total_pages) * 100) : 0
@@ -438,11 +471,11 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
 
                     <div className="space-y-1 px-1">
                       <Link href={`/read?book=${book.id}`}>
-                        <h3 className="text-[15px] font-bold text-white/90 leading-tight line-clamp-2 group-hover:text-blue-400 transition-all duration-300">
+                        <h3 className="text-[13px] lg:text-[15px] font-bold text-white/90 leading-tight line-clamp-2 group-hover:text-blue-400 transition-all duration-300">
                           {book.title}
                         </h3>
                       </Link>
-                      <p className="text-[11px] font-semibold text-white/30 uppercase tracking-widest truncate">
+                      <p className="text-[9px] lg:text-[11px] font-semibold text-white/30 uppercase tracking-widest truncate">
                         {book.author || "Автор неизвестен"}
                       </p>
                     </div>

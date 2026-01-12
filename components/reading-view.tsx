@@ -627,89 +627,67 @@ export function ReadingView({
       {/* Top Header */}
       <div
         className={`
-          h-10 px-4 flex items-center justify-between border-b border-white/5 bg-background/40 backdrop-blur-md z-50
+          h-12 px-2 sm:h-10 sm:px-4 flex items-center justify-between border-b border-white/5 bg-background/40 backdrop-blur-md z-50
           transition-opacity duration-500 shrink-0
           ${showControls ? "opacity-100" : "opacity-0 pointer-events-none"}
         `}
       >
         {/* Left Side: Navigation & TOC */}
-        <div className="flex items-center gap-1 min-w-42.5">
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-white" onClick={onClose}>
-            <ArrowLeft className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-0.5 sm:gap-1">
+          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white" onClick={onClose}>
+            <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
           <div className="h-4 w-px bg-white/10 mx-0.5" />
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-white" onClick={goToPrevPage}>
-            <ArrowLeft className="w-3.5 h-3.5" />
+          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white" onClick={goToPrevPage}>
+            <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-white" onClick={goToNextPage}>
-            <ArrowRight className="w-3.5 h-3.5" />
+          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white" onClick={goToNextPage}>
+            <ArrowRight className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
           <div className="h-4 w-px bg-white/10 mx-0.5" />
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-gray-400 hover:text-white"
+            className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white"
             onClick={onToggleToc}
             title="Оглавление"
           >
-            <Menu className="w-3.5 h-3.5" />
+            <Menu className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
+        </div>
+        {/* Right Side: Tools & Timer */}
+        <div className="flex items-center gap-0.5 sm:gap-1">
           <Button
             variant="ghost"
             size="icon"
-            className={`h-7 w-7 transition-colors ${showNotesPanel ? 'text-purple-400 bg-purple-500/10' : 'text-gray-400 hover:text-white'}`}
+            className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showNotesPanel ? 'text-purple-400 bg-purple-500/10' : 'text-gray-400 hover:text-white'}`}
             onClick={() => setShowNotesPanel(!showNotesPanel)}
             title="Заметки"
           >
-            <List className="w-3.5 h-3.5" />
+            <List className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
-        </div>
 
-        {/* Center Side: Book Title */}
-        <div className="hidden md:flex flex-1 justify-center px-4 overflow-hidden">
-          <div className="text-[10px] text-gray-500 font-medium truncate max-w-70 text-center uppercase tracking-tight">
-            {bookTitle}
-          </div>
-        </div>
-
-        {/* Right Side: Tools & Timer */}
-        <div className="flex items-center gap-1 min-w-60 justify-end">
-          {trialDaysLeft > 0 && (
-            <div className="hidden sm:flex items-center gap-1 px-2 py-0.5 bg-blue-500/10 rounded-full border border-blue-500/20 mr-2">
-              <div className="w-1 h-1 bg-blue-500 rounded-full animate-pulse" />
-              <span className="text-[9px] text-blue-400 font-bold uppercase tracking-tighter">
-                Trial: {trialDaysLeft}d left
-              </span>
-            </div>
-          )}
-          {trialDaysLeft <= 0 && (
-            <div className="hidden sm:flex items-center gap-1 px-2 py-0.5 bg-amber-500/10 rounded-full border border-amber-500/20 mr-2">
-              <span className="text-[9px] text-amber-500 font-bold uppercase tracking-tighter">
-                Free Mode
-              </span>
-            </div>
-          )}
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-rose-400/80 hover:text-rose-400 hover:bg-rose-500/10 transition-all hover:scale-110"
+            className="h-8 w-8 sm:h-7 sm:w-7 text-rose-400/80 hover:text-rose-400"
             onClick={onShowSupport}
-            title="Поддержать проект"
+            title="Поддержать"
           >
-            <Heart className="w-3.5 h-3.5 fill-current" />
+            <Heart className="w-4 h-4 sm:w-3.5 sm:h-3.5 fill-current" />
           </Button>
-          <div className="h-4 w-px bg-white/10 mx-0.5" />
+
           <Button
             variant="ghost"
             size="icon"
-            className={`h-7 w-7 transition-colors ${showRecapModal ? 'text-amber-400 bg-amber-500/10' : 'text-gray-400 hover:text-white'}`}
+            className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showRecapModal ? 'text-amber-400 bg-amber-500/10' : 'text-gray-400 hover:text-white'}`}
             onClick={handleGenerateRecap}
-            title="Глубокий пересказ главы (AI)"
+            title="AI Пересказ"
           >
-            <FileText className="w-3.5 h-3.5" />
+            <FileText className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
 
-          <div className="flex items-center gap-2 border-r border-white/10 pr-3 mr-1">
+          <div className="hidden sm:flex items-center gap-2 border-r border-white/10 pr-3 mr-1">
             <Clock className="w-3 h-3 text-gray-500" />
             <span className="text-[10px] font-mono text-gray-500">{formatTime(timeRemaining)}</span>
           </div>
@@ -717,47 +695,44 @@ export function ReadingView({
           <Button
             variant="ghost"
             size="icon"
-            className={`h-7 w-7 transition-colors ${showSearch ? 'text-blue-500 bg-blue-500/10' : 'text-gray-400 hover:text-white'}`}
+            className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showSearch ? 'text-blue-500 bg-blue-500/10' : 'text-gray-400 hover:text-white'}`}
             onClick={() => setShowSearch(!showSearch)}
             title="Поиск"
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
 
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-gray-400 hover:text-white"
+            className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white"
             onClick={onToggleSettings}
             title="Настройки"
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
-
-          <span className="hidden sm:inline-block text-[9px] text-gray-500 font-medium ml-1 whitespace-nowrap">
-            {pagesReadBefore + currentPage + 1} / {totalPagesInBook}
-          </span>
         </div>
+
+        <span className="hidden lg:inline-block text-[9px] text-gray-500 font-medium ml-1 whitespace-nowrap">
+          {pagesReadBefore + currentPage + 1} / {totalPagesInBook}
+        </span>
       </div>
 
       {/* Main Content Area */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Navigation Zones - Substantial Vertical Bars */}
+        {/* Navigation Zones - Discrete on Mobile, Visible on Desktop */}
         <div
-          className="absolute left-0 top-0 bottom-0 w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500"
+          className="absolute left-0 top-0 bottom-0 w-[10%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500"
           onClick={(e) => { e.stopPropagation(); goToPrevPage(); }}
         >
-          <div className="w-2.5 h-40 bg-white/5 group-hover:bg-white/40 rounded-full transition-all duration-300 backdrop-blur-sm shadow-2xl" />
+          <div className="w-1.5 h-20 sm:w-2.5 sm:h-40 bg-white/5 opacity-0 sm:group-hover:opacity-100 sm:group-hover:bg-white/40 rounded-full transition-all duration-300 backdrop-blur-sm" />
         </div>
-        {/* Visible hints for bars */}
-        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-20 bg-white/5 rounded-r-full z-20 pointer-events-none" />
-        <div className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-20 bg-white/5 rounded-l-full z-20 pointer-events-none" />
 
         <div
-          className="absolute right-0 top-0 bottom-0 w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500"
+          className="absolute right-0 top-0 bottom-0 w-[10%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500"
           onClick={(e) => { e.stopPropagation(); goToNextPage(); }}
         >
-          <div className="w-2.5 h-40 bg-white/5 group-hover:bg-white/40 rounded-full transition-all duration-300 backdrop-blur-sm shadow-2xl" />
+          <div className="w-1.5 h-20 sm:w-2.5 sm:h-40 bg-white/5 opacity-0 sm:group-hover:opacity-100 sm:group-hover:bg-white/40 rounded-full transition-all duration-300 backdrop-blur-sm" />
         </div>
 
         {/* Bookmark Ribbon */}
@@ -781,7 +756,7 @@ export function ReadingView({
         </button>
 
         {/* Scrollable Text Area */}
-        <div ref={scrollAreaRef} className="flex-1 overflow-y-auto px-4 md:px-16 py-8 custom-scrollbar">
+        <div ref={scrollAreaRef} className="flex-1 overflow-y-auto px-4 lg:px-16 py-6 lg:py-12 custom-scrollbar">
           <div className="max-w-400 mx-auto min-h-full">
             <div
               key={`${currentChapterIndex}-${currentPage}`}
@@ -808,7 +783,7 @@ export function ReadingView({
               )}
 
               <article
-                className="cursor-default selection:bg-blue-500/20"
+                className="cursor-default selection:bg-blue-500/20 reading-article"
                 style={{
                   columnCount: settings.twoColumns ? 2 : 1,
                   columnGap: "6rem",
@@ -884,286 +859,300 @@ export function ReadingView({
 
       {/* Modals & Floating Elements */}
       {/* Search Bar */}
-      {showSearch && (
-        <div className="fixed top-12 left-1/2 -translate-x-1/2 z-110 w-full max-w-lg px-4 animate-in fade-in slide-in-from-top-2">
-          <div className="bg-[#1c1c1e]/90 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-3xl p-1.5 flex items-center gap-2">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                placeholder="Найти в книге..."
-                className="w-full bg-white/5 border-none h-9 pl-10 pr-10 rounded-xl text-sm text-white outline-none"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setShowSearch(false)
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    if (e.shiftKey) goToPrevSearchResult()
-                    else goToNextSearchResult()
-                  }
-                }}
-              />
-              {searchQuery && (
-                <button
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-white/20 hover:text-white/40"
-                  onClick={() => setSearchQuery("")}
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            {searchResults.length > 0 && (
-              <div className="flex items-center gap-0.5 px-2 border-l border-white/10 ml-1">
-                <span className="text-[10px] font-mono text-white/40 mr-2 whitespace-nowrap min-w-25 text-center">
-                  {currentSearchResultIndex + 1} / {searchResults.length}
-                </span>
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-white/40 hover:text-white" onClick={goToPrevSearchResult}>
-                  <ChevronUp className="w-4 h-4" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-white/40 hover:text-white" onClick={goToNextSearchResult}>
-                  <ChevronDown className="w-4 h-4" />
-                </Button>
-              </div>
-            )}
-
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-white/40 hover:text-white" onClick={() => setShowSearch(false)}>
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Query Bar */}
-      {queryParts.length > 0 && (
-        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-100 flex animate-in slide-in-from-top-4 fade-in">
-          <div className="bg-black/80 backdrop-blur-2xl border border-white/10 rounded-2xl px-4 py-2 flex items-center gap-3 shadow-2xl">
-            <div className="flex items-center gap-1.5 overflow-x-auto max-w-sm no-scrollbar">
-              {queryParts.map((part, idx) => (
-                <div key={idx} className="flex items-center gap-1 bg-blue-500/20 border border-blue-500/30 rounded-lg px-2 py-1 text-[11px] text-blue-300">
-                  {part}
-                  <button onClick={() => setQueryParts(prev => prev.filter((_, i) => i !== idx))}>
-                    <X className="w-3 h-3 hover:text-white" />
+      {
+        showSearch && (
+          <div className="fixed top-12 left-1/2 -translate-x-1/2 z-110 w-full max-w-lg px-4 animate-in fade-in slide-in-from-top-2">
+            <div className="bg-[#1c1c1e]/90 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-3xl p-1.5 flex items-center gap-2">
+              <div className="flex-1 relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  placeholder="Найти в книге..."
+                  className="w-full bg-white/5 border-none h-9 pl-10 pr-10 rounded-xl text-sm text-white outline-none"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setShowSearch(false)
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      if (e.shiftKey) goToPrevSearchResult()
+                      else goToNextSearchResult()
+                    }
+                  }}
+                />
+                {searchQuery && (
+                  <button
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/20 hover:text-white/40"
+                    onClick={() => setSearchQuery("")}
+                  >
+                    <X className="w-3 h-3" />
                   </button>
+                )}
+              </div>
+
+              {searchResults.length > 0 && (
+                <div className="flex items-center gap-0.5 px-2 border-l border-white/10 ml-1">
+                  <span className="text-[10px] font-mono text-white/40 mr-2 whitespace-nowrap min-w-25 text-center">
+                    {currentSearchResultIndex + 1} / {searchResults.length}
+                  </span>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-white/40 hover:text-white" onClick={goToPrevSearchResult}>
+                    <ChevronUp className="w-4 h-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-white/40 hover:text-white" onClick={goToNextSearchResult}>
+                    <ChevronDown className="w-4 h-4" />
+                  </Button>
                 </div>
-              ))}
-            </div>
-            <button
-              className="text-[11px] font-bold text-blue-400 hover:text-blue-300 uppercase px-2"
-              onClick={() => {
-                const combined = queryParts.join(" ")
-                window.open(`https://www.google.com/search?q=${encodeURIComponent(combined)}`, "_blank")
-              }}
-            >
-              Найти все
-            </button>
-          </div>
-        </div>
-      )}
+              )}
 
-      {/* Selection Tooltip */}
-      {selectionBox?.top && (
-        <div
-          className="fixed z-100 -translate-x-1/2 animate-in fade-in zoom-in duration-200"
-          style={{ top: selectionBox?.top, left: selectionBox?.left }}
-        >
-          <div className="flex items-center bg-black/90 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden h-9">
-            <button onClick={handleWikiLookup} className="px-4 h-full text-[12px] font-bold text-white hover:bg-white/10 transition-colors">
-              Справка
-            </button>
-            <div className="w-px h-4 bg-white/20" />
-            <button
-              className="px-4 h-full text-[12px] font-bold text-purple-400 hover:bg-white/10 transition-colors"
-              onClick={handleAddNote}
-            >
-              Заметка
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Wiki Modal with Tabs */}
-      {(wikiData || isWikiLoading) && (
-        <div className="fixed inset-0 z-110 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in">
-          <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-sm rounded-4xl shadow-3xl overflow-hidden ring-1 ring-white/5">
-            <div className="p-4 border-b border-white/5 flex items-center justify-between bg-white/2">
-              <span className="text-[10px] uppercase font-black text-white/40 ml-4 tracking-[0.2em]">Справка</span>
-              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-white/5" onClick={() => setWikiData(null)}>
-                <X className="w-4 h-4 text-white/60" />
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-white/40 hover:text-white" onClick={() => setShowSearch(false)}>
+                <X className="w-4 h-4" />
               </Button>
             </div>
+          </div>
+        )
+      }
 
-            {!isWikiLoading && wikiData && (
-              <div className="flex p-1 bg-white/5 mx-6 mt-6 rounded-xl border border-white/5">
-                <button
-                  onClick={() => setActiveWikiTab('classic')}
-                  className={`flex-1 py-2 text-[11px] font-bold rounded-lg transition-all ${activeWikiTab === 'classic' ? 'bg-white/10 text-white shadow-lg' : 'text-white/40 hover:text-white/60'}`}
-                >
-                  КЛАССИКА
-                </button>
-                <button
-                  onClick={() => setActiveWikiTab('modern')}
-                  className={`flex-1 py-2 text-[11px] font-bold rounded-lg transition-all ${activeWikiTab === 'modern' ? 'bg-white/10 text-white shadow-lg' : 'text-white/40 hover:text-white/60'}`}
-                >
-                  СОВРЕМЕННОСТЬ
-                </button>
-              </div>
-            )}
-
-            <div className="p-8 pt-6">
-              {isWikiLoading ? (
-                <div className="flex flex-col items-center py-12 gap-4">
-                  <div className="w-8 h-8 border-3 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
-                  <p className="text-xs text-white/40 animate-pulse">Анализ термина...</p>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  <h3 className="text-xl font-black text-white leading-tight">{wikiData?.title}</h3>
-                  <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
-                    <p className="text-[14px] text-white/70 leading-relaxed max-h-64 overflow-y-auto pr-2 custom-scrollbar font-medium">
-                      {activeWikiTab === 'classic' ? wikiData?.classic : wikiData?.modern}
-                    </p>
+      {/* Floating Query Bar */}
+      {
+        queryParts.length > 0 && (
+          <div className="fixed top-8 left-1/2 -translate-x-1/2 z-100 flex animate-in slide-in-from-top-4 fade-in">
+            <div className="bg-black/80 backdrop-blur-2xl border border-white/10 rounded-2xl px-4 py-2 flex items-center gap-3 shadow-2xl">
+              <div className="flex items-center gap-1.5 overflow-x-auto max-w-sm no-scrollbar">
+                {queryParts.map((part, idx) => (
+                  <div key={idx} className="flex items-center gap-1 bg-blue-500/20 border border-blue-500/30 rounded-lg px-2 py-1 text-[11px] text-blue-300">
+                    {part}
+                    <button onClick={() => setQueryParts(prev => prev.filter((_, i) => i !== idx))}>
+                      <X className="w-3 h-3 hover:text-white" />
+                    </button>
                   </div>
-                  <Button asChild className="w-full bg-white/5 hover:bg-white/10 border border-white/10 h-11 rounded-2xl font-bold transition-all hover:scale-[1.02]">
-                    <a href={wikiData?.url} target="_blank" rel="noopener noreferrer">Википедия</a>
+                ))}
+              </div>
+              <button
+                className="text-[11px] font-bold text-blue-400 hover:text-blue-300 uppercase px-2"
+                onClick={() => {
+                  const combined = queryParts.join(" ")
+                  window.open(`https://www.google.com/search?q=${encodeURIComponent(combined)}`, "_blank")
+                }}
+              >
+                Найти все
+              </button>
+            </div>
+          </div>
+        )
+      }
+
+      {/* Selection Tooltip */}
+      {
+        selectionBox?.top && (
+          <div
+            className="fixed z-100 -translate-x-1/2 animate-in fade-in zoom-in duration-200"
+            style={{ top: selectionBox?.top, left: selectionBox?.left }}
+          >
+            <div className="flex items-center bg-black/90 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden h-9">
+              <button onClick={handleWikiLookup} className="px-4 h-full text-[12px] font-bold text-white hover:bg-white/10 transition-colors">
+                Справка
+              </button>
+              <div className="w-px h-4 bg-white/20" />
+              <button
+                className="px-4 h-full text-[12px] font-bold text-purple-400 hover:bg-white/10 transition-colors"
+                onClick={handleAddNote}
+              >
+                Заметка
+              </button>
+            </div>
+          </div>
+        )
+      }
+
+      {/* Wiki Modal with Tabs */}
+      {
+        (wikiData || isWikiLoading) && (
+          <div className="fixed inset-0 z-110 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in">
+            <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-sm rounded-4xl shadow-3xl overflow-hidden ring-1 ring-white/5">
+              <div className="p-4 border-b border-white/5 flex items-center justify-between bg-white/2">
+                <span className="text-[10px] uppercase font-black text-white/40 ml-4 tracking-[0.2em]">Справка</span>
+                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-white/5" onClick={() => setWikiData(null)}>
+                  <X className="w-4 h-4 text-white/60" />
+                </Button>
+              </div>
+
+              {!isWikiLoading && wikiData && (
+                <div className="flex p-1 bg-white/5 mx-6 mt-6 rounded-xl border border-white/5">
+                  <button
+                    onClick={() => setActiveWikiTab('classic')}
+                    className={`flex-1 py-2 text-[11px] font-bold rounded-lg transition-all ${activeWikiTab === 'classic' ? 'bg-white/10 text-white shadow-lg' : 'text-white/40 hover:text-white/60'}`}
+                  >
+                    КЛАССИКА
+                  </button>
+                  <button
+                    onClick={() => setActiveWikiTab('modern')}
+                    className={`flex-1 py-2 text-[11px] font-bold rounded-lg transition-all ${activeWikiTab === 'modern' ? 'bg-white/10 text-white shadow-lg' : 'text-white/40 hover:text-white/60'}`}
+                  >
+                    СОВРЕМЕННОСТЬ
+                  </button>
+                </div>
+              )}
+
+              <div className="p-8 pt-6">
+                {isWikiLoading ? (
+                  <div className="flex flex-col items-center py-12 gap-4">
+                    <div className="w-8 h-8 border-3 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
+                    <p className="text-xs text-white/40 animate-pulse">Анализ термина...</p>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    <h3 className="text-xl font-black text-white leading-tight">{wikiData?.title}</h3>
+                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
+                      <p className="text-[14px] text-white/70 leading-relaxed max-h-64 overflow-y-auto pr-2 custom-scrollbar font-medium">
+                        {activeWikiTab === 'classic' ? wikiData?.classic : wikiData?.modern}
+                      </p>
+                    </div>
+                    <Button asChild className="w-full bg-white/5 hover:bg-white/10 border border-white/10 h-11 rounded-2xl font-bold transition-all hover:scale-[1.02]">
+                      <a href={wikiData?.url} target="_blank" rel="noopener noreferrer">Википедия</a>
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      {/* Recap Modal */}
+      {
+        showRecapModal && (
+          <div className="fixed inset-0 z-120 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in">
+            <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-2xl rounded-3xl shadow-3xl overflow-hidden flex flex-col max-h-[85vh]">
+              <div className="p-3 border-b border-white/5 flex items-center justify-between">
+                <div className="flex items-center gap-2 ml-2">
+                  <FileText className="w-4 h-4 text-amber-400" />
+                  <span className="text-[10px] uppercase font-bold text-white/40 tracking-widest">Анализ AI</span>
+                </div>
+                <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={() => setShowRecapModal(false)}>
+                  <X className="w-4 h-4 text-white/60" />
+                </Button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
+                {isGeneratingRecap ? (
+                  <div className="flex flex-col items-center justify-center py-20 gap-4">
+                    <div className="w-8 h-8 border-2 border-amber-500/20 border-t-amber-500 rounded-full animate-spin" />
+                    <p className="text-sm text-white/60">Анализирую главу...</p>
+                  </div>
+                ) : (
+                  <div className="text-white/90 leading-relaxed whitespace-pre-wrap font-serif text-base">
+                    {recapText}
+                  </div>
+                )}
+              </div>
+              {!isGeneratingRecap && (
+                <div className="p-3 border-t border-white/5 bg-white/2 flex justify-end">
+                  <Button onClick={() => setShowRecapModal(false)} className="bg-amber-600 hover:bg-amber-500 h-8 text-xs font-bold rounded-lg px-6">
+                    Понятно
                   </Button>
                 </div>
               )}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Recap Modal */}
-      {showRecapModal && (
-        <div className="fixed inset-0 z-120 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in">
-          <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-2xl rounded-3xl shadow-3xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="p-3 border-b border-white/5 flex items-center justify-between">
-              <div className="flex items-center gap-2 ml-2">
-                <FileText className="w-4 h-4 text-amber-400" />
-                <span className="text-[10px] uppercase font-bold text-white/40 tracking-widest">Анализ AI</span>
-              </div>
-              <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={() => setShowRecapModal(false)}>
-                <X className="w-4 h-4 text-white/60" />
-              </Button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-              {isGeneratingRecap ? (
-                <div className="flex flex-col items-center justify-center py-20 gap-4">
-                  <div className="w-8 h-8 border-2 border-amber-500/20 border-t-amber-500 rounded-full animate-spin" />
-                  <p className="text-sm text-white/60">Анализирую главу...</p>
-                </div>
-              ) : (
-                <div className="text-white/90 leading-relaxed whitespace-pre-wrap font-serif text-base">
-                  {recapText}
-                </div>
-              )}
-            </div>
-            {!isGeneratingRecap && (
-              <div className="p-3 border-t border-white/5 bg-white/2 flex justify-end">
-                <Button onClick={() => setShowRecapModal(false)} className="bg-amber-600 hover:bg-amber-500 h-8 text-xs font-bold rounded-lg px-6">
-                  Понятно
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+        )
+      }
 
       {/* Add Note Modal */}
-      {isAddingNote && (
-        <div className="fixed inset-0 z-120 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in">
-          <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-md rounded-3xl shadow-3xl overflow-hidden">
-            <div className="p-4 border-b border-white/5 flex items-center justify-between">
-              <span className="text-[10px] font-bold text-white/40 uppercase">Новая заметка</span>
-              <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={() => setIsAddingNote(false)}>
-                <X className="w-4 h-4 text-white/60" />
-              </Button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="bg-white/5 p-3 rounded-xl border border-white/5 text-xs text-white/60 italic leading-relaxed">
-                "{selectedText}"
+      {
+        isAddingNote && (
+          <div className="fixed inset-0 z-120 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in">
+            <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-md rounded-3xl shadow-3xl overflow-hidden">
+              <div className="p-4 border-b border-white/5 flex items-center justify-between">
+                <span className="text-[10px] font-bold text-white/40 uppercase">Новая заметка</span>
+                <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={() => setIsAddingNote(false)}>
+                  <X className="w-4 h-4 text-white/60" />
+                </Button>
               </div>
-              <textarea
-                className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white min-h-24 outline-none focus:ring-1 focus:ring-purple-500/50 resize-none"
-                placeholder="Ваши мысли..."
-                value={noteDescription}
-                onChange={(e) => setNoteDescription(e.target.value)}
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <Button variant="ghost" className="flex-1 h-10 rounded-xl" onClick={() => setIsAddingNote(false)}>Отмена</Button>
-                <Button className="flex-1 bg-purple-600 hover:bg-purple-500 h-10 rounded-xl text-white" onClick={saveNote}>Сохранить</Button>
+              <div className="p-6 space-y-4">
+                <div className="bg-white/5 p-3 rounded-xl border border-white/5 text-xs text-white/60 italic leading-relaxed">
+                  "{selectedText}"
+                </div>
+                <textarea
+                  className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-sm text-white min-h-24 outline-none focus:ring-1 focus:ring-purple-500/50 resize-none"
+                  placeholder="Ваши мысли..."
+                  value={noteDescription}
+                  onChange={(e) => setNoteDescription(e.target.value)}
+                  autoFocus
+                />
+                <div className="flex gap-2">
+                  <Button variant="ghost" className="flex-1 h-10 rounded-xl" onClick={() => setIsAddingNote(false)}>Отмена</Button>
+                  <Button className="flex-1 bg-purple-600 hover:bg-purple-500 h-10 rounded-xl text-white" onClick={saveNote}>Сохранить</Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      }
 
       {/* Notes Panel Component stays at the end of ReadingView */}
-      {showNotesPanel && (
-        <div className="fixed inset-y-0 right-0 w-80 bg-[#1c1c1e] border-l border-white/10 z-100 shadow-3xl animate-in slide-in-from-right duration-300 flex flex-col">
-          <div className="p-4 border-b border-white/5 flex items-center justify-between shrink-0">
-            <span className="text-xs font-bold text-white/60">МАТЕРИАЛЫ</span>
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowNotesPanel(false)}>
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
+      {
+        showNotesPanel && (
+          <div className="fixed inset-y-0 right-0 w-80 bg-[#1c1c1e] border-l border-white/10 z-100 shadow-3xl animate-in slide-in-from-right duration-300 flex flex-col">
+            <div className="p-4 border-b border-white/5 flex items-center justify-between shrink-0">
+              <span className="text-xs font-bold text-white/60">МАТЕРИАЛЫ</span>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowNotesPanel(false)}>
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-8 no-scrollbar pb-20">
-            {/* Bookmarks Section */}
-            <section>
-              <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">Закладки</h4>
-              {bookmarks.length === 0 ? (
-                <p className="text-[11px] text-white/20 italic">Нет закладок</p>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  {bookmarks.map((b, i) => (
-                    <button
-                      key={i}
-                      onClick={() => { onChapterChange(b.chapterIndex); onPageChange(b.pageIndex); }}
-                      className="bg-white/5 p-2.5 rounded-xl text-[10px] text-white/60 hover:bg-white/10 border border-white/5 text-left transition-all group"
-                    >
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <Bookmark className="w-3 h-3 text-red-500 fill-red-500/20" />
-                        <span>Стр. {b.pageIndex + 1}</span>
-                      </div>
-                      <p className="text-[9px] text-white/30 truncate">Глава {b.chapterIndex + 1}</p>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
+            <div className="flex-1 overflow-y-auto p-4 space-y-8 no-scrollbar pb-20">
+              {/* Bookmarks Section */}
+              <section>
+                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">Закладки</h4>
+                {bookmarks.length === 0 ? (
+                  <p className="text-[11px] text-white/20 italic">Нет закладок</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {bookmarks.map((b, i) => (
+                      <button
+                        key={i}
+                        onClick={() => { onChapterChange(b.chapterIndex); onPageChange(b.pageIndex); }}
+                        className="bg-white/5 p-2.5 rounded-xl text-[10px] text-white/60 hover:bg-white/10 border border-white/5 text-left transition-all group"
+                      >
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <Bookmark className="w-3 h-3 text-red-500 fill-red-500/20" />
+                          <span>Стр. {b.pageIndex + 1}</span>
+                        </div>
+                        <p className="text-[9px] text-white/30 truncate">Глава {b.chapterIndex + 1}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
 
-            {/* Notes Section */}
-            <section>
-              <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">Заметки</h4>
-              {notes.length === 0 ? (
-                <p className="text-[11px] text-white/20 italic">Нет заметок</p>
-              ) : (
-                <div className="space-y-4">
-                  {notes.map(note => (
-                    <div key={note.id} className="p-3.5 bg-white/5 rounded-2xl border border-white/5 group relative">
-                      <div className="flex justify-between items-start mb-2">
-                        <p className="text-[9px] text-white/20 uppercase font-bold tracking-tighter">Стр. {note.pageIndex + 1}</p>
-                        <button onClick={() => deleteNote(note.id)} className="opacity-0 group-hover:opacity-100 p-1 text-red-500/50 hover:text-red-500 transition-all">
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+              {/* Notes Section */}
+              <section>
+                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">Заметки</h4>
+                {notes.length === 0 ? (
+                  <p className="text-[11px] text-white/20 italic">Нет заметок</p>
+                ) : (
+                  <div className="space-y-4">
+                    {notes.map(note => (
+                      <div key={note.id} className="p-3.5 bg-white/5 rounded-2xl border border-white/5 group relative">
+                        <div className="flex justify-between items-start mb-2">
+                          <p className="text-[9px] text-white/20 uppercase font-bold tracking-tighter">Стр. {note.pageIndex + 1}</p>
+                          <button onClick={() => deleteNote(note.id)} className="opacity-0 group-hover:opacity-100 p-1 text-red-500/50 hover:text-red-500 transition-all">
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-white/60 italic line-clamp-2 mb-2 border-l-2 border-purple-500/30 pl-2 leading-relaxed">
+                          "{note.text}"
+                        </p>
+                        <p className="text-[13px] text-white/90 font-medium leading-relaxed">{note.description}</p>
                       </div>
-                      <p className="text-[11px] text-white/60 italic line-clamp-2 mb-2 border-l-2 border-purple-500/30 pl-2 leading-relaxed">
-                        "{note.text}"
-                      </p>
-                      <p className="text-[13px] text-white/90 font-medium leading-relaxed">{note.description}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )
+      }
+    </div >
   )
 }
