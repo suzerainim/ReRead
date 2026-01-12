@@ -1,0 +1,112 @@
+// FB2 Parser - парсит XML формат FB2 книг
+
+export interface FB2Book {
+  title: string
+  author: string
+  chapters: FB2Chapter[]
+  cover?: string
+}
+
+export interface FB2Chapter {
+  title: string
+  content: string
+}
+
+export function parseFB2(xmlString: string): FB2Book {
+  const parser = new DOMParser()
+  const doc = parser.parseFromString(xmlString, "text/xml")
+
+  // Получаем информацию о книге
+  const titleInfo = doc.querySelector("title-info")
+  const title = titleInfo?.querySelector("book-title")?.textContent || "Без названия"
+
+  const authorNode = titleInfo?.querySelector("author")
+  const firstName = authorNode?.querySelector("first-name")?.textContent || ""
+  const lastName = authorNode?.querySelector("last-name")?.textContent || ""
+  const author = `${firstName} ${lastName}`.trim() || "Неизвестный автор"
+
+  // Получаем обложку
+  const coverpageImage = titleInfo?.querySelector("coverpage image")
+  let cover: string | undefined
+  if (coverpageImage) {
+    const href = coverpageImage.getAttribute("l:href") || coverpageImage.getAttribute("xlink:href")
+    if (href) {
+      const binaryId = href.replace("#", "")
+      const binary = doc.querySelector(`binary[id="${binaryId}"]`)
+      if (binary) {
+        const contentType = binary.getAttribute("content-type") || "image/jpeg"
+        cover = `data:${contentType};base64,${binary.textContent?.trim()}`
+      }
+    }
+  }
+
+  // Парсим главы из body
+  const body = doc.querySelector("body")
+  const chapters: FB2Chapter[] = []
+
+  if (body) {
+    const sections = body.querySelectorAll(":scope > section")
+
+    if (sections.length > 0) {
+      sections.forEach((section, index) => {
+        const chapterTitle = section.querySelector("title")?.textContent?.trim() || `Глава ${index + 1}`
+        const content = extractTextFromSection(section)
+        if (content.trim()) {
+          chapters.push({ title: chapterTitle, content })
+        }
+      })
+    } else {
+      // Если нет секций, берём весь текст как одну главу
+      const content = extractTextFromSection(body)
+      chapters.push({ title: "Текст", content })
+    }
+  }
+
+  // Если глав нет, создаём одну из всего текста
+  if (chapters.length === 0) {
+    const allText = doc.body?.textContent || ""
+    chapters.push({ title: "Текст", content: allText })
+  }
+
+  return { title, author, chapters, cover }
+}
+
+function extractTextFromSection(element: Element): string {
+  const paragraphs: string[] = []
+
+  // Рекурсивно обрабатываем элементы
+  const processNode = (node: Element) => {
+    const tagName = node.tagName.toLowerCase()
+
+    if (tagName === "p") {
+      const text = node.textContent?.trim()
+      if (text) paragraphs.push(text)
+    } else if (tagName === "empty-line") {
+      paragraphs.push("")
+    } else if (tagName === "title") {
+      // Пропускаем заголовки - они уже обработаны
+    } else if (tagName === "section") {
+      // Вложенные секции
+      const subTitle = node.querySelector(":scope > title")?.textContent?.trim()
+      if (subTitle) paragraphs.push(`\n${subTitle}\n`)
+      node.childNodes.forEach((child) => {
+        if (child.nodeType === 1) processNode(child as Element)
+      })
+    } else {
+      // Для остальных элементов - обрабатываем детей
+      node.childNodes.forEach((child) => {
+        if (child.nodeType === 1) processNode(child as Element)
+      })
+    }
+  }
+
+  element.childNodes.forEach((child) => {
+    if (child.nodeType === 1) processNode(child as Element)
+  })
+
+  return paragraphs.join("\n")
+}
+
+export function isFB2File(filename: string): boolean {
+  return filename.toLowerCase().endsWith(".fb2")
+}

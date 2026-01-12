@@ -1,0 +1,67 @@
+import type React from "react"
+import type { Metadata } from "next"
+import { Merriweather, Inter } from "next/font/google"
+import { Analytics } from "@vercel/analytics/next"
+import "./globals.css"
+
+const merriweather = Merriweather({
+  weight: ["300", "400", "700"],
+  subsets: ["latin", "cyrillic"],
+})
+const inter = Inter({ subsets: ["latin", "cyrillic"] })
+
+export const metadata: Metadata = {
+  title: "ActiveReader - Читалка с проверкой понимания",
+  description: "Читайте книги эффективнее с AI-проверками понимания",
+  generator: "v0.app",
+  icons: {
+    icon: [
+      {
+        url: "/icon-light-32x32.png",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/icon-dark-32x32.png",
+        media: "(prefers-color-scheme: dark)",
+      },
+      {
+        url: "/icon.svg",
+        type: "image/svg+xml",
+      },
+    ],
+    apple: "/apple-icon.png",
+  },
+}
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode
+}>) {
+  return (
+    <html lang="ru" className="dark" suppressHydrationWarning>
+      <body className="font-sans antialiased flex flex-col min-h-screen" suppressHydrationWarning>
+        <div className="flex-1">
+          {children}
+        </div>
+        <footer className="border-t py-6 px-4 bg-background/50 backdrop-blur-sm">
+          <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] sm:text-xs">
+            <div className="flex items-center gap-2 opacity-50">
+              <span className="font-bold tracking-widest uppercase">ActiveReader © 2026</span>
+            </div>
+
+            <div className="flex items-center gap-6 font-semibold uppercase tracking-widest text-muted-foreground/60">
+              <a href="/privacy" className="hover:text-foreground transition-colors">Политика конфиденциальности</a>
+              <a href="/terms" className="hover:text-foreground transition-colors">Условия использования</a>
+            </div>
+
+            <div className="opacity-40 font-medium">
+              Поддержка: <a href="mailto:support@activereader.com" className="hover:text-foreground underline underline-offset-4">support@activereader.com</a>
+            </div>
+          </div>
+        </footer>
+        <Analytics />
+      </body>
+    </html>
+  )
+}
