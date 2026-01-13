@@ -35,4 +35,5 @@ const nextConfig = {
   experimental: {},
 }
 
-export default withPWA(nextConfig)
+// export default withPWA(nextConfig)
+export default nextConfig
