@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import type { Chapter, ReaderSettings } from "./reader"
 import { Button } from "@/components/ui/button"
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Clock, Pause, Play, ArrowLeft, ArrowRight, List, Bookmark, Search, MoreVertical, X, Plus, Trash2, FileText, Settings, Menu, Check, Heart } from "lucide-react"
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Clock, Pause, Play, ArrowLeft, ArrowRight, List, Bookmark, Search, MoreVertical, X, Plus, Trash2, FileText, Settings, Menu, Check, Heart, Copy } from "lucide-react"
 
 interface ReadingViewProps {
   chapters: Chapter[]
@@ -472,33 +472,61 @@ export function ReadingView({
 
   // Handle Text Selection
   useEffect(() => {
-    const handleMouseUp = (e: MouseEvent) => {
-      const selection = window.getSelection()
-      const text = selection?.toString().trim()
+    let timeoutId: NodeJS.Timeout;
 
-      if (text && text.length > 0 && text.split(/\s+/).length <= 6) {
-        const range = selection?.getRangeAt(0)
-        const rect = range?.getBoundingClientRect()
-        if (rect) {
-          setSelectedText(text)
-          setSelectionBox({
-            top: rect.top + window.scrollY - 40,
-            left: rect.left + rect.width / 2
-          })
+    const handleSelectionChange = () => {
+      // Clear previous timeout to debounce selection events
+      if (timeoutId) clearTimeout(timeoutId);
+
+      timeoutId = setTimeout(() => {
+        const selection = window.getSelection();
+        const text = selection?.toString().trim();
+
+        if (text && text.length > 0) {
+          const wordCount = text.split(/\s+/).length;
+          // Increased limit to 20 words to allow quoting
+          if (wordCount <= 20) {
+            try {
+              const range = selection?.getRangeAt(0);
+              const rect = range?.getBoundingClientRect();
+              if (rect && rect.width > 0) {
+                setSelectedText(text);
+                setSelectionBox({
+                  top: rect.top + window.scrollY - 45,
+                  left: rect.left + rect.width / 2
+                });
+                return;
+              }
+            } catch (e) {
+              // Range might be invalid during some selection changes
+            }
+          }
         }
-      } else {
-        // Only clear if we didn't click inside the selection box itself
-        const target = e.target as HTMLElement
-        if (!target.closest('.selection-box-trigger')) {
-          setSelectedText("")
-          setSelectionBox(null)
-        }
+
+        // If we reach here, either no text is selected or it's too long
+        // But we don't clear immediately to allow clicking the buttons
+      }, 100);
+    };
+
+    const handleGlobalClick = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.selection-box-trigger') && !window.getSelection()?.toString().trim()) {
+        setSelectedText("");
+        setSelectionBox(null);
       }
-    }
+    };
 
-    document.addEventListener("mouseup", handleMouseUp)
-    return () => document.removeEventListener("mouseup", handleMouseUp)
-  }, [])
+    document.addEventListener("selectionchange", handleSelectionChange);
+    document.addEventListener("mousedown", handleGlobalClick);
+    document.addEventListener("touchstart", handleGlobalClick);
+
+    return () => {
+      document.removeEventListener("selectionchange", handleSelectionChange);
+      document.removeEventListener("mousedown", handleGlobalClick);
+      document.removeEventListener("touchstart", handleGlobalClick);
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, []);
 
   const handleWikiLookup = async () => {
     if (!selectedText) return
@@ -517,7 +545,7 @@ export function ReadingView({
       console.error(err)
     } finally {
       setIsWikiLoading(false)
-      setSelectedText("")
+      // Keep selected text so it can still be quoted or saved as note after closing wiki
       setSelectionBox(null)
     }
   }
@@ -722,17 +750,29 @@ export function ReadingView({
       <div className="flex-1 flex overflow-hidden relative">
         {/* Navigation Zones - Discrete on Mobile, Visible on Desktop */}
         <div
-          className="absolute left-0 top-0 bottom-0 w-[10%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500"
+          className={`
+            absolute left-0 top-0 bottom-0 w-[12%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500
+            ${showControls ? "opacity-100" : "opacity-0 sm:opacity-100"}
+          `}
           onClick={(e) => { e.stopPropagation(); goToPrevPage(); }}
         >
-          <div className="w-1.5 h-20 sm:w-2.5 sm:h-40 bg-white/5 opacity-0 sm:group-hover:opacity-100 sm:group-hover:bg-white/40 rounded-full transition-all duration-300 backdrop-blur-sm" />
+          <div className="relative flex items-center justify-center">
+            <div className="w-1.5 h-24 sm:w-2.5 sm:h-40 bg-white/10 sm:bg-white/5 rounded-full transition-all duration-300 backdrop-blur-sm group-hover:bg-white/20 sm:group-hover:bg-white/40" />
+            <ChevronLeft className="absolute w-5 h-5 text-white/40 group-hover:text-white/80 transition-all duration-300" />
+          </div>
         </div>
 
         <div
-          className="absolute right-0 top-0 bottom-0 w-[10%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500"
+          className={`
+            absolute right-0 top-0 bottom-0 w-[12%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500
+            ${showControls ? "opacity-100" : "opacity-0 sm:opacity-100"}
+          `}
           onClick={(e) => { e.stopPropagation(); goToNextPage(); }}
         >
-          <div className="w-1.5 h-20 sm:w-2.5 sm:h-40 bg-white/5 opacity-0 sm:group-hover:opacity-100 sm:group-hover:bg-white/40 rounded-full transition-all duration-300 backdrop-blur-sm" />
+          <div className="relative flex items-center justify-center">
+            <div className="w-1.5 h-24 sm:w-2.5 sm:h-40 bg-white/10 sm:bg-white/5 rounded-full transition-all duration-300 backdrop-blur-sm group-hover:bg-white/20 sm:group-hover:bg-white/40" />
+            <ChevronRight className="absolute w-5 h-5 text-white/40 group-hover:text-white/80 transition-all duration-300" />
+          </div>
         </div>
 
         {/* Bookmark Ribbon */}
@@ -949,16 +989,46 @@ export function ReadingView({
             className="fixed z-100 -translate-x-1/2 animate-in fade-in zoom-in duration-200"
             style={{ top: selectionBox?.top, left: selectionBox?.left }}
           >
-            <div className="flex items-center bg-black/90 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden h-9">
-              <button onClick={handleWikiLookup} className="px-4 h-full text-[12px] font-bold text-white hover:bg-white/10 transition-colors">
+            <div className="flex items-center bg-[#1c1c1e]/95 backdrop-blur-2xl border border-white/10 rounded-xl shadow-2xl overflow-hidden h-10 selection-box-trigger">
+              <button
+                onClick={handleWikiLookup}
+                className="px-4 h-full text-[12px] font-bold text-white hover:bg-white/10 transition-colors flex items-center gap-2"
+              >
+                <Search className="w-3.5 h-3.5 text-blue-400" />
                 Справка
               </button>
               <div className="w-px h-4 bg-white/20" />
               <button
-                className="px-4 h-full text-[12px] font-bold text-purple-400 hover:bg-white/10 transition-colors"
+                className="px-4 h-full text-[12px] font-bold text-purple-400 hover:bg-white/10 transition-colors flex items-center gap-2"
                 onClick={handleAddNote}
               >
+                <Plus className="w-3.5 h-3.5" />
                 Заметка
+              </button>
+              <div className="w-px h-4 bg-white/20" />
+              <button
+                className="px-4 h-full text-[12px] font-bold text-emerald-400 hover:bg-white/10 transition-colors flex items-center gap-2"
+                onClick={() => {
+                  navigator.clipboard.writeText(selectedText)
+                  // Visual feedback
+                  const btn = document.getElementById('copy-quote-btn')
+                  if (btn) {
+                    const originalContent = btn.innerHTML
+                    btn.innerHTML = '<span class="flex items-center gap-1"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> Готово</span>'
+                    setTimeout(() => {
+                      btn.innerHTML = originalContent
+                      setSelectedText("")
+                      setSelectionBox(null)
+                    }, 1000)
+                  } else {
+                    setSelectedText("")
+                    setSelectionBox(null)
+                  }
+                }}
+                id="copy-quote-btn"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Цитата
               </button>
             </div>
           </div>

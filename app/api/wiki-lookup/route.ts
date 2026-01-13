@@ -9,6 +9,8 @@ export async function GET(request: NextRequest) {
     }
 
     try {
+        const isLongPhrase = term.split(/\s+/).length > 3
+
         // 1. Try to find Wikipedia URL for reference
         const lang = /^[a-zA-Z0-9\s]+$/.test(term) ? "en" : "ru"
         let wikiUrl = `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(term)}`
@@ -24,13 +26,13 @@ export async function GET(request: NextRequest) {
         const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
         const TEMP_MODEL = "google/gemini-2.0-flash-exp:free"
 
-        const isForbidden = (text: string) => /[\u4e00-\u9fa5]/.test(text) || /[a-zA-Z]/.test(text)
-        const sanitize = (text: string) => text.replace(/[a-zA-Z\u4e00-\u9fa5]/g, '').trim()
+        const isForbidden = (text: string) => /[\u4e00-\u9fa5]/.test(text)
+        const sanitize = (text: string) => text.replace(/[\u4e00-\u9fa5]/g, '').trim()
 
         const isCyrillic = (text: string) => /[а-яА-ЯёЁ]/.test(text)
         let aiExtract: any = null
         let attempts = 0
-        const maxAttempts = 3
+        const maxAttempts = 2 // Reduced for speed
 
         while (attempts < maxAttempts) {
             attempts++
@@ -48,24 +50,23 @@ export async function GET(request: NextRequest) {
                         {
                             role: "system",
                             content: `ТЫ — ВЫДАЮЩИЙСЯ РУССКИЙ ФИЛОЛОГ И ЭНЦИКЛОПЕДИСТ. 
-                            ТВОЯ ЗАДАЧА: дать ДВА ГЛУБОКИХ И РАЗНЫХ определения термина СТРОГО НА РУССКОМ ЯЗЫКЕ.
+                            ТВОЯ ЗАДАЧА: кратко объяснить ${isLongPhrase ? 'смысл фразы' : 'значение термина'} СТРОГО НА РУССКОМ ЯЗЫКЕ.
                             
                             ПРАВИЛА:
-                            1. ИСПОЛЬЗУЙ ТОЛЬКО КИРИЛЛИЦУ. Ни одной латинской буквы! Никаких английских терминов.
-                            2. ОПРЕДЕЛЕНИЯ ДОЛЖНЫ БЫТЬ РАЗВЕРНУТЫМИ (минимум 10-15 слов каждое).
-                            3. ЗАПРЕЩЕНО просто возвращать само слово или слишком короткие фразы типа "Это значит X".
-                            4. Классическая трактовка: академическая, этимологическая или философская. Глубокое погружение.
-                            5. Современная трактовка: как это понятие применяется сегодня, простыми словами, живые контексты. 
-
+                            1. ИСПОЛЬЗУЙ КИРИЛЛИЦУ.
+                            2. ОПРЕДЕЛЕНИЯ ДОЛЖНЫ БЫТЬ ПОНЯТНЫМИ И ЕМКИМИ.
+                            3. ${isLongPhrase ? 'Для фразы дай: "classic" — общий смысл, "modern" — контекст или пример.' : 'Для слова дай: "classic" — академическое определение, "modern" — современное употребление.'}
+                            4. ЗАПРЕЩЕНО использовать иероглифы.
+                            
                             Верни ответ в СТРОГОМ формате JSON: {"classic": "...", "modern": "..."}`
                         },
                         {
                             role: "user",
-                            content: `ОБЪЯСНИ ТЕРМИН: "${term}". ПИСАТЬ ТОЛЬКО НА РУССКОМ. БЕЗ ЛАТИНИЦЫ И ИЕРОГЛИФОВ.`
+                            content: `ОБЪЯСНИ ${isLongPhrase ? 'ФРАЗУ' : 'ТЕРМИН'}: "${term}". ПИСАТЬ ТОЛЬКО НА РУССКОМ.`
                         }
                     ],
                     response_format: { type: "json_object" },
-                    temperature: 0.5
+                    temperature: 0.6
                 })
             })
 
@@ -77,11 +78,10 @@ export async function GET(request: NextRequest) {
                 const classic = sanitize(parsed.classic || "")
                 const modern = sanitize(parsed.modern || "")
 
-                // Success if we have substantial Russian text, different from the term, and no forbidden chars
-                const isSubstantial = classic.length > 20 && modern.length > 20
-                const isNotJustTerm = classic.toLowerCase() !== term.toLowerCase() && modern.toLowerCase() !== term.toLowerCase()
+                // Success if we have substantial text and no Chinese chars
+                const isSubstantial = classic.length > 10 && modern.length > 10
 
-                if (isSubstantial && isNotJustTerm && isCyrillic(classic) && !isForbidden(classic) && !isForbidden(modern)) {
+                if (isSubstantial && isCyrillic(classic) && !isForbidden(classic)) {
                     aiExtract = { classic, modern }
                     break
                 }
@@ -91,14 +91,12 @@ export async function GET(request: NextRequest) {
         }
 
         const interpretations = aiExtract || {
-            classic: "Классическая трактовка временно недоступна. Попробуйте другой термин.",
-            modern: "Современная трактовка временно недоступна. Попробуйте другой термин."
+            classic: "Академическое определение временно недоступно. Попробуйте другой запрос.",
+            modern: "Живой контекст временно недоступно. Попробуйте другой запрос."
         }
 
-        console.log(`Wiki lookup for "${term}": result=${!!aiExtract ? 'success' : 'fallback'}`)
-
         return NextResponse.json({
-            title: term.charAt(0).toUpperCase() + term.slice(1),
+            title: term.length > 30 ? term.slice(0, 27) + "..." : (term.charAt(0).toUpperCase() + term.slice(1)),
             classic: interpretations.classic,
             modern: interpretations.modern,
             url: wikiUrl
