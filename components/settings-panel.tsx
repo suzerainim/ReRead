@@ -158,7 +158,7 @@ export function SettingsPanel({
               value={[settings.fontSize]}
               onValueChange={([value]) => onSettingsChange({ ...settings, fontSize: value })}
               min={14}
-              max={28}
+              max={40}
               step={1}
               className="w-full"
             />
@@ -269,16 +269,18 @@ export function SettingsPanel({
               <Label className="text-xs">{t.theme}</Label>
             </div>
             <div className="flex gap-2">
-              {(["dark", "light", "sepia"] as const).map((theme) => (
+              {(["dark", "light", "sepia", "night-plus"] as const).map((theme) => (
                 <button
                   key={theme}
                   onClick={() => {
                     onSettingsChange({ ...settings, theme })
-                    document.documentElement.classList.remove("dark", "light", "sepia")
+                    document.documentElement.classList.remove("dark", "light", "sepia", "night-plus")
                     if (theme === "dark") {
                       document.documentElement.classList.add("dark")
                     } else if (theme === "sepia") {
                       document.documentElement.classList.add("sepia")
+                    } else if (theme === "night-plus") {
+                      document.documentElement.classList.add("night-plus")
                     }
                   }}
                   className={`
@@ -289,15 +291,32 @@ export function SettingsPanel({
                     }
                   `}
                   style={{
-                    backgroundColor: theme === "dark" ? "#1a1a2e" : theme === "sepia" ? "#f4ecd8" : "#ffffff",
-                    color: theme === "dark" ? "#e0e0e0" : theme === "sepia" ? "#5c4b37" : "#1a1a1a",
-                    border: `1px solid ${theme === "light" ? "#e0e0e0" : "transparent"}`,
+                    backgroundColor: theme === "dark" ? "#1a1a2e" : theme === "sepia" ? "#f4ecd8" : theme === "night-plus" ? "#121212" : "#ffffff",
+                    color: theme === "dark" ? "#e0e0e0" : theme === "sepia" ? "#5c4b37" : theme === "night-plus" ? "#D0D0D0" : "#1a1a1a",
+                    border: `1px solid ${theme === "light" ? "#e0e0e0" : theme === "night-plus" ? "#333" : "transparent"}`,
                   }}
                 >
-                  {theme === "dark" ? t.themeDark : theme === "sepia" ? t.themeSepia : t.themeLight}
+                  {theme === "dark" ? t.themeDark : theme === "sepia" ? t.themeSepia : theme === "night-plus" ? "Night+" : t.themeLight}
                 </button>
               ))}
             </div>
+            {settings.theme === "night-plus" && (
+              <div className="mt-2 p-3 rounded-lg bg-[#121212] border border-[#333]">
+                <p className="text-xs font-semibold text-[#D0D0D0] mb-1">ReRead Night+ (Eye Care)</p>
+                <p className="text-[10px] text-[#A0A0A0] leading-relaxed">
+                  Бережный ночной режим, разработанный для длительного чтения в темноте.
+                  Снижает нагрузку на глаза, убирает ослепляющий контраст и создаёт среду, близкую к бумажному чтению.
+                </p>
+              </div>
+            )}
+            {settings.theme === "night-plus" && settings.fontSize > 30 && (
+              <div className="mt-2 p-3 rounded-lg bg-[#1A1A1A] border border-blue-500/20">
+                <p className="text-xs font-semibold text-blue-400 mb-1">Night+ XL Active</p>
+                <p className="text-[10px] text-[#A0A0A0] leading-relaxed">
+                  Активирован режим увеличенного текста. Интерфейс адаптирован для максимального комфорта глаз.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Горячие клавиши */}

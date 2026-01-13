@@ -74,6 +74,23 @@ interface Bookmark {
   pageIndex: number
 }
 
+// Adaptive Styles Helper for Night+ XL
+const getAdaptiveStyles = (fontSize: number, lineHeight: number) => {
+  let finalLineHeight = lineHeight
+  let maxWidth = "65ch"
+
+  if (fontSize > 24) {
+    finalLineHeight = Math.max(lineHeight, 1.7)
+    maxWidth = "55ch"
+  }
+  if (fontSize > 30) {
+    finalLineHeight = Math.max(lineHeight, 1.8)
+    maxWidth = "45ch"
+  }
+
+  return { lineHeight: finalLineHeight, maxWidth }
+}
+
 // Optimized Paragraph component for fast rendering
 const MemoizedParagraph = React.memo(({
   text,
@@ -157,7 +174,7 @@ const MemoizedParagraph = React.memo(({
       className="mb-10 text-justify leading-relaxed"
       style={{
         textIndent: (isBlock || isPossibleHeader) ? "0" : "2em",
-        color: theme === "sepia" ? "#5c4b37" : undefined,
+        color: theme === "sepia" ? "#5c4b37" : theme === "night-plus" ? "#D0D0D0" : undefined,
         hyphens: "auto",
         WebkitHyphens: "auto",
       }}
@@ -266,25 +283,37 @@ export function ReadingView({
         const text = p.trim()
         if (!text) return
 
-        // Skip images in intro if needed (logic from original code)
+        // Skip images in intro if needed
         const isImage = text.startsWith("IMG:") || text.includes("<img")
         if (isIntro && isImage && pIdx < 5) return
+
+        // Better estimation based on font size and adaptive layout
+        let estimatedH = 100
+        if (isImage) {
+          estimatedH = 400
+        } else {
+          // Adapt chars per line based on settings (XL mode narrows width)
+          const charsPerLine = settings.fontSize > 30 ? 45 : settings.fontSize > 24 ? 55 : 75
+          const lines = Math.ceil(text.length / charsPerLine)
+          const lineHeightPx = settings.fontSize * settings.lineHeight
+          estimatedH = Math.max(80, lines * lineHeightPx + 40) // +40 for margins
+        }
 
         blocks.push({
           id: `ch-${chIdx}-p-${pIdx}`,
           chapterIndex: chIdx,
           content: text,
           type: 'paragraph',
-          estimatedHeight: isImage ? 400 : Math.max(80, Math.ceil(text.length / 2)) // Crude estimate
+          estimatedHeight: estimatedH
         })
       })
     })
 
     setVirtualBlocks(blocks)
-    // Reset heights on book change
+    // Reset heights when font/settings change to force re-render/re-measure
     setBlockHeights({})
     rowCache.current = {}
-  }, [chapters, bookTitle])
+  }, [chapters, bookTitle, settings.fontSize, settings.lineHeight, settings.fontFamily])
 
   // Virtualizer Calculation
   const { virtualItems, totalHeight, activeChapterIndex } = useMemo(() => {
@@ -517,6 +546,27 @@ export function ReadingView({
   }, [chapterStats, currentChapterIndex])
 
   const overallProgress = ((pagesReadBefore + currentPage + 1) / (totalPagesInBook || 1)) * 100
+
+  // Dynamic Page Calculation for Scroll Mode (FBReader style)
+  const { viewCurrentPage, viewTotalPages } = useMemo(() => {
+    if (!settings.scrollMode) {
+      return {
+        viewCurrentPage: pagesReadBefore + currentPage + 1,
+        viewTotalPages: totalPagesInBook
+      }
+    }
+
+    // Virtual Pages logic: 1 page = 1 viewport height
+    const vHeight = viewportHeight || window.innerHeight || 800
+    const totalVirtual = Math.ceil(totalHeight / vHeight) || 1
+    // Add offset (0.3 of viewport) so page changes naturally as user reads
+    const currentVirtual = Math.floor((scrollTop + vHeight * 0.3) / vHeight) + 1
+
+    return {
+      viewCurrentPage: Math.min(currentVirtual, totalVirtual),
+      viewTotalPages: totalVirtual
+    }
+  }, [settings.scrollMode, pagesReadBefore, currentPage, totalPagesInBook, totalHeight, viewportHeight, scrollTop])
 
   useEffect(() => {
     setTimeRemaining(intervalMinutes * 60)
@@ -1033,7 +1083,12 @@ export function ReadingView({
         <div className="flex items-center gap-4">
           <span className="hidden sm:inline opacity-50">{bookTitle}</span>
           <span className="text-white/50 bg-white/5 px-2 py-0.5 rounded-sm">
-            Страница {pagesReadBefore + currentPage + 1} из {totalPagesInBook}
+            {settings.scrollMode ? (
+              // Enhanced FBReader-like virtual pages
+              <>Экран {viewCurrentPage} из {viewTotalPages}</>
+            ) : (
+              <>Страница {viewCurrentPage} из {viewTotalPages}</>
+            )}
           </span>
         </div>
       </div>
@@ -1149,7 +1204,7 @@ export function ReadingView({
                         style={{
                           fontSize: `${settings.fontSize + 12}px`,
                           fontWeight: settings.fontWeight + 200 > 900 ? 900 : settings.fontWeight + 200,
-                          color: settings.theme === "sepia" ? "#3d3226" : "#ffffff",
+                          color: settings.theme === "sepia" ? "#3d3226" : settings.theme === "night-plus" ? "#D0D0D0" : "#ffffff",
                           fontFamily: settings.fontFamily === "serif" ? "Merriweather, serif" : "Inter, sans-serif"
                         }}
                       >
@@ -1158,12 +1213,20 @@ export function ReadingView({
                     )}
 
                     {item.type === 'paragraph' && (
-                      <MemoizedParagraph
-                        text={item.content}
-                        searchQuery={searchQuery}
-                        multiHighlights={queryParts}
-                        theme={settings.theme}
-                      />
+                      <div style={{
+                        ...getAdaptiveStyles(settings.fontSize, settings.lineHeight),
+                        fontSize: `${settings.fontSize}px`,
+                        margin: "0 auto",
+                        fontFamily: settings.fontFamily === "serif" ? "Merriweather, serif" : "Inter, sans-serif",
+                        fontWeight: settings.fontWeight
+                      }}>
+                        <MemoizedParagraph
+                          text={item.content}
+                          searchQuery={searchQuery}
+                          multiHighlights={queryParts}
+                          theme={settings.theme}
+                        />
+                      </div>
                     )}
                   </div>
                 ))}

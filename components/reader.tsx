@@ -37,7 +37,7 @@ export interface ReadingState {
 export interface ReaderSettings {
   fontSize: number
   lineHeight: number
-  theme: "dark" | "light" | "sepia"
+  theme: "dark" | "light" | "sepia" | "night-plus"
   wordsPerPage: number
   fontFamily: string
   twoColumns: boolean
