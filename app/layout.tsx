@@ -47,7 +47,7 @@ export default function RootLayout({
         <footer className="border-t py-2.5 px-4 bg-background/50 backdrop-blur-sm">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[9px] sm:text-[10px]">
             <div className="flex items-center gap-2 opacity-50">
-              <span className="font-bold tracking-widest uppercase">ActiveReader © 2026</span>
+              <span className="font-bold tracking-widest uppercase">ActiveReader © {new Date().getFullYear()}</span>
             </div>
 
             <div className="flex items-center gap-6 font-semibold uppercase tracking-widest text-muted-foreground/40">
