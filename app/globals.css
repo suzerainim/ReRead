@@ -259,5 +259,5 @@
 }
 
 .progressive-appear.is-visible {
-  animation: draw-text 0.5s cubic-bezier(0.165, 0.84, 0.44, 1) forwards;
+  animation: draw-text 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

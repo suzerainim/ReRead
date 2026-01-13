@@ -96,8 +96,8 @@ const MemoizedParagraph = React.memo(({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          // Re-triggering simulation of "lazy loading" delay
-          const delay = Math.random() * 80 + 20
+          // Increased organic delay for a more distinct "drawing" feel
+          const delay = Math.random() * 150 + 50
           setTimeout(() => setIsVisible(true), delay)
           observer.unobserve(entry.target)
         }
