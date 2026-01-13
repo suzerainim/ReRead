@@ -12,8 +12,8 @@ export async function POST(request: Request) {
     const { content, question, userAnswer, aiSettings } = await request.json()
     const { modelProvider, apiKey, modelName } = aiSettings || {}
 
-    // Temporary solution: prioritize ByteDance Seed model if provided by user
-    const TEMP_API_KEY = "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"
+    // Environment variables for models
+    const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
     const TEMP_MODEL = "bytedance-seed/seed-1.6-flash"
 
     let result = null
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${TEMP_API_KEY}`,
+          "Authorization": `Bearer ${OPENROUTER_API_KEY}`,
           "HTTP-Referer": "https://active-reader.app",
           "X-Title": "ActiveReader"
         },

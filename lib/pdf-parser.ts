@@ -30,14 +30,53 @@ export async function parsePDF(file: File): Promise<PDFBook> {
 
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i)
+
+    // 1. Extract Text
     const textContent = await page.getTextContent()
     const pageText = textContent.items
-      .map((item: { str?: string }) => item.str || "")
+      .map((item: any) => item.str || "")
       .join(" ")
       .trim()
 
     if (pageText) {
       currentContent.push(pageText)
+    }
+
+    // 2. Extract Images
+    try {
+      const ops = await page.getOperatorList()
+      for (let j = 0; j < ops.fnArray.length; j++) {
+        if (ops.fnArray[j] === pdfjsLib.OPS.paintImageXObject) {
+          const objId = ops.argsArray[j][0]
+          const obj = await page.commonObjs.get(objId) || await page.objs.get(objId);
+
+          if (obj && obj.data) {
+            // Convert pixels to data URL using a temporary canvas
+            const canvas = document.createElement('canvas');
+            canvas.width = obj.width;
+            canvas.height = obj.height;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              const imageData = ctx.createImageData(obj.width, obj.height);
+              // PDF.js image data might be in different formats, but usually it's RGB
+              // We need to convert it to RGBA for canvas
+              const data = imageData.data;
+              let k = 0;
+              let m = 0;
+              for (let n = 0; n < obj.width * obj.height; n++) {
+                data[k++] = obj.data[m++]; // R
+                data[k++] = obj.data[m++]; // G
+                data[k++] = obj.data[m++]; // B
+                data[k++] = 255;           // A
+              }
+              ctx.putImageData(imageData, 0, 0);
+              currentContent.push(`IMG:${canvas.toDataURL('image/png')}`);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Failed to extract images from page", i, e);
     }
 
     // Создаём новую "главу" каждые N страниц

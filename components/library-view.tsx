@@ -10,6 +10,8 @@ import { BookOpen, Plus, Search, Trash2, LogOut, Clock, BookMarked, User, Users,
 import { parseFB2, isFB2File } from "@/lib/fb2-parser"
 import { parseEPUB, isEPUBFile } from "@/lib/epub-parser"
 import { parsePDF, isPDFFile } from "@/lib/pdf-parser"
+import { Language, translations } from "@/lib/translations"
+import { useEffect } from "react"
 
 interface Book {
   id: string
@@ -40,6 +42,21 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [librarySearchQuery, setLibrarySearchQuery] = useState("")
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [language, setLanguage] = useState<Language>("ru")
+
+  const t = translations[language].library
+
+  useEffect(() => {
+    const saved = localStorage.getItem("reader_settings")
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved)
+        if (parsed.language) setLanguage(parsed.language)
+      } catch (e) {
+        console.error("Failed to parse settings", e)
+      }
+    }
+  }, [])
 
   const router = useRouter()
   const supabase = createClient()
@@ -276,7 +293,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
           <SettingsDialog />
           <Button variant="ghost" size="sm" className="w-full justify-start text-white/40 hover:text-red-400 hover:bg-red-400/10 transition-all rounded-xl h-10 px-4" onClick={handleLogout}>
             <LogOut className="w-4 h-4 mr-3" />
-            Выход
+            {t.logout}
           </Button>
         </div>
       </aside>
@@ -308,7 +325,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 group-focus-within:text-blue-400 transition-colors" />
               <input
                 type="text"
-                placeholder="Поиск..."
+                placeholder={t.searchPlaceholder}
                 className="bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-2 text-sm text-white focus:outline-none focus:border-blue-500/50 w-40 lg:w-72 transition-all hover:bg-white/8"
                 value={librarySearchQuery}
                 onChange={(e) => setLibrarySearchQuery(e.target.value)}
@@ -348,7 +365,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
               ) : (
                 <Upload className="w-4 h-4" />
               )}
-              <span className="hidden sm:inline">{uploadStatus || "Добавить"}</span>
+              <span className="hidden sm:inline">{uploadStatus || t.addBook}</span>
             </Button>
           </div>
         </header>

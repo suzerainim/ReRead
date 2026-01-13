@@ -11,95 +11,138 @@ export async function GET(request: NextRequest) {
     try {
         const isLongPhrase = term.split(/\s+/).length > 3
 
-        // 1. Try to find Wikipedia URL for reference
+        // 1. Try to find Wikipedia URL and IMAGE for reference
         const lang = /^[a-zA-Z0-9\s]+$/.test(term) ? "en" : "ru"
         let wikiUrl = `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(term)}`
+        let imageUrl: string | undefined
 
-        // Quick check for Wikipedia sanity
-        const wikiSearchResponse = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(term)}&limit=1&format=json&origin=*`)
+        // Search for title and extract info
+        const wikiSearchResponse = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(term)}&gsrlimit=1&prop=pageimages|info&piprop=thumbnail&pithumbsize=600&inprop=url&format=json&origin=*`)
         const wikiSearchData = await wikiSearchResponse.json()
-        if (wikiSearchData && wikiSearchData[3] && wikiSearchData[3][0]) {
-            wikiUrl = wikiSearchData[3][0]
+
+        if (wikiSearchData?.query?.pages) {
+            const pageId = Object.keys(wikiSearchData.query.pages)[0]
+            const page = wikiSearchData.query.pages[pageId]
+            if (page.fullurl) wikiUrl = page.fullurl
+            if (page.thumbnail?.source) imageUrl = page.thumbnail.source
+        } else {
+            // Fallback to opensearch if generator search fails
+            const wikiOpensearchResponse = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(term)}&limit=1&format=json&origin=*`)
+            const wikiOpensearchData = await wikiOpensearchResponse.json()
+            if (wikiOpensearchData && wikiOpensearchData[3] && wikiOpensearchData[3][0]) {
+                wikiUrl = wikiOpensearchData[3][0]
+            }
         }
 
         // 2. Use AI to generate multiple interpretations
         const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
-        const TEMP_MODEL = "google/gemini-2.0-flash-exp:free"
+        const targetLang = searchParams.get("lang") || "ru"
 
-        const isForbidden = (text: string) => /[\u4e00-\u9fa5]/.test(text)
-        const sanitize = (text: string) => text.replace(/[\u4e00-\u9fa5]/g, '').trim()
+        const systemPrompts: Record<string, string> = {
+            ru: `ТЫ — ВЫДАЮЩИЙСЯ РУССКИЙ ФИЛОЛОГ. РАЗЪЯСНИ ${isLongPhrase ? 'СМЫСЛ ФРАЗЫ' : 'ЗНАЧЕНИЕ ТЕРМИНА'} СТРОГО НА РУССКОМ.
+            1. "classic": академическое определение/этимология.
+            2. "modern": простое объяснение или пример.
+            JSON: {"classic": "...", "modern": "..."}`,
+            uk: `ТИ — ВИДАТНИЙ УКРАЇНСЬКИЙ ФІЛОЛОГ. РОЗТЛУМАЧ ${isLongPhrase ? 'СЕНС ФРАЗИ' : 'ЗНАЧЕННЯ ТЕРМІНА'} СУВОРО УКРАЇНСЬКОЮ МОВОЮ.
+            1. "classic": академічне визначення/етимологія.
+            2. "modern": просте пояснення або приклад.
+            JSON: {"classic": "...", "modern": "..."}`,
+            en: `YOU ARE A DISTINGUISHED ENGLISH PHILOLOGIST. EXPLAIN THE ${isLongPhrase ? 'PHRASE MEANING' : 'TERM MEANING'} STRICTLY IN ENGLISH.
+            1. "classic": academic definition/etymology.
+            2. "modern": simple explanation or example.
+            JSON: {"classic": "...", "modern": "..."}`
+        }
 
-        const isCyrillic = (text: string) => /[а-яА-ЯёЁ]/.test(text)
+        const currentPrompt = systemPrompts[targetLang] || systemPrompts.ru
+
+        // Models to try in order
+        const MODELS = [
+            "google/gemini-2.0-flash-exp:free",
+            "mistralai/mistral-7b-instruct:free",
+            "open-theory/google-gemini-2.0-flash-lite-preview-02-05:free"
+        ]
+
         let aiExtract: any = null
-        let attempts = 0
-        const maxAttempts = 2 // Reduced for speed
 
-        while (attempts < maxAttempts) {
-            attempts++
-            const aiResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${OPENROUTER_API_KEY}`,
-                    "HTTP-Referer": "https://active-reader.app",
-                    "X-Title": "ActiveReader"
-                },
-                body: JSON.stringify({
-                    model: TEMP_MODEL,
-                    messages: [
-                        {
-                            role: "system",
-                            content: `ТЫ — ВЫДАЮЩИЙСЯ РУССКИЙ ФИЛОЛОГ И ЭНЦИКЛОПЕДИСТ. 
-                            ТВОЯ ЗАДАЧА: кратко объяснить ${isLongPhrase ? 'смысл фразы' : 'значение термина'} СТРОГО НА РУССКОМ ЯЗЫКЕ.
-                            
-                            ПРАВИЛА:
-                            1. ИСПОЛЬЗУЙ КИРИЛЛИЦУ.
-                            2. ОПРЕДЕЛЕНИЯ ДОЛЖНЫ БЫТЬ ПОНЯТНЫМИ И ЕМКИМИ.
-                            3. ${isLongPhrase ? 'Для фразы дай: "classic" — общий смысл, "modern" — контекст или пример.' : 'Для слова дай: "classic" — академическое определение, "modern" — современное употребление.'}
-                            4. ЗАПРЕЩЕНО использовать иероглифы.
-                            
-                            Верни ответ в СТРОГОМ формате JSON: {"classic": "...", "modern": "..."}`
-                        },
-                        {
-                            role: "user",
-                            content: `ОБЪЯСНИ ${isLongPhrase ? 'ФРАЗУ' : 'ТЕРМИН'}: "${term}". ПИСАТЬ ТОЛЬКО НА РУССКОМ.`
-                        }
-                    ],
-                    response_format: { type: "json_object" },
-                    temperature: 0.6
-                })
-            })
-
-            const aiData = await aiResponse.json()
-            const rawContent = aiData.choices?.[0]?.message?.content || "{}"
-
+        for (const model of MODELS) {
             try {
-                const parsed = JSON.parse(rawContent)
-                const classic = sanitize(parsed.classic || "")
-                const modern = sanitize(parsed.modern || "")
+                const aiResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${OPENROUTER_API_KEY}`,
+                        "HTTP-Referer": "https://active-reader.app",
+                        "X-Title": "ActiveReader"
+                    },
+                    body: JSON.stringify({
+                        model: model,
+                        messages: [
+                            {
+                                role: "system",
+                                content: currentPrompt
+                            },
+                            {
+                                role: "user",
+                                content: `TERM: "${term}"`
+                            }
+                        ],
+                        response_format: { type: "json_object" },
+                        temperature: 0.7
+                    })
+                })
 
-                // Success if we have substantial text and no Chinese chars
-                const isSubstantial = classic.length > 10 && modern.length > 10
-
-                if (isSubstantial && isCyrillic(classic) && !isForbidden(classic)) {
-                    aiExtract = { classic, modern }
-                    break
+                if (!aiResponse.ok) {
+                    console.error(`Model ${model} failed with status: ${aiResponse.status} ${aiResponse.statusText}`);
+                    continue;
                 }
-            } catch (e) {
-                console.error("Parse error:", e)
+
+                const aiData = await aiResponse.json()
+                const rawContent = aiData.choices?.[0]?.message?.content
+
+                if (!rawContent) {
+                    console.error(`Model ${model} returned no content.`);
+                    continue;
+                }
+
+                const parsed = JSON.parse(rawContent)
+                if (parsed.classic && parsed.modern) {
+                    aiExtract = {
+                        classic: parsed.classic.replace(/[\u4e00-\u9fa5]/g, '').trim(),
+                        modern: parsed.modern.replace(/[\u4e00-\u9fa5]/g, '').trim()
+                    }
+                    if (aiExtract.classic.length > 5) break
+                } else {
+                    console.error(`Model ${model} returned incomplete JSON: ${rawContent}`);
+                }
+            } catch (err) {
+                console.error(`Model ${model} failed:`, err)
+                continue
             }
         }
 
-        const interpretations = aiExtract || {
-            classic: "Академическое определение временно недоступно. Попробуйте другой запрос.",
-            modern: "Живой контекст временно недоступно. Попробуйте другой запрос."
+        const fallbacks: Record<string, any> = {
+            ru: {
+                classic: "Академическое определение временно недоступно.",
+                modern: "Живое объяснение недоступно."
+            },
+            uk: {
+                classic: "Академічне визначення тимчасово недоступне.",
+                modern: "Живе пояснення недоступне."
+            },
+            en: {
+                classic: "Academic definition is temporarily unavailable.",
+                modern: "Simple explanation is unavailable."
+            }
         }
 
+        const interpretations = aiExtract || (fallbacks[targetLang] || fallbacks.ru)
+
         return NextResponse.json({
-            title: term.length > 30 ? term.slice(0, 27) + "..." : (term.charAt(0).toUpperCase() + term.slice(1)),
+            title: term.length > 35 ? term.slice(0, 32) + "..." : (term.charAt(0).toUpperCase() + term.slice(1)),
             classic: interpretations.classic,
             modern: interpretations.modern,
-            url: wikiUrl
+            url: wikiUrl,
+            image: imageUrl
         })
 
     } catch (error) {

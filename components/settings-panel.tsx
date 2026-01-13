@@ -4,8 +4,9 @@ import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
-import { X, Type, AlignJustify, Clock, Palette, FileText, Keyboard, Settings, Sparkles } from "lucide-react"
+import { X, Type, AlignJustify, Clock, Palette, FileText, Keyboard, Settings, Sparkles, Globe } from "lucide-react"
 import type { ReaderSettings } from "./reader"
+import { Language, translations } from "@/lib/translations"
 
 interface SettingsPanelProps {
   intervalMinutes: number
@@ -77,17 +78,44 @@ export function SettingsPanel({
   onClose,
   trialDaysLeft,
 }: SettingsPanelProps) {
+  const t = translations[settings.language || "ru"].settings
+
   return (
     <div className="border-b border-border bg-card px-4 py-4 max-h-[80vh] overflow-y-auto">
       <div className="max-w-2xl mx-auto space-y-6">
+        {/* Language Selector */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-muted-foreground" />
+            <Label className="text-xs">{t.language}</Label>
+          </div>
+          <div className="flex gap-2">
+            {(["ru", "uk", "en"] as Language[]).map((lang) => (
+              <button
+                key={lang}
+                onClick={() => onSettingsChange({ ...settings, language: lang })}
+                className={`
+                    flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-all border
+                    ${settings.language === lang
+                    ? "bg-blue-600/10 text-blue-400 border-blue-500/50"
+                    : "bg-muted/30 border-border/50 hover:bg-muted/50 text-foreground"
+                  }
+                  `}
+              >
+                {lang === "ru" ? "Русский" : lang === "uk" ? "Українська" : "English"}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Premium Banner */}
         <div className={`
-          p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all
-          ${trialDaysLeft > 0
+            p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all
+            ${trialDaysLeft > 0
             ? "bg-blue-500/5 border-blue-500/10"
             : "bg-amber-500/10 border-amber-500/20 shadow-lg shadow-amber-500/5"
           }
-        `}>
+          `}>
           <div className="space-y-1">
             <h4 className={`text-sm font-bold ${trialDaysLeft > 0 ? "text-blue-400" : "text-amber-500"}`}>
               {trialDaysLeft > 0 ? "Пробный период" : "Бесплатная версия"}
@@ -100,9 +128,9 @@ export function SettingsPanel({
             </p>
           </div>
           <Button size="sm" className={`
-            h-9 px-4 rounded-xl font-bold transition-all gap-2
-            ${trialDaysLeft > 0 ? "bg-blue-600 hover:bg-blue-700" : "bg-primary hover:scale-105"}
-          `}>
+              h-9 px-4 rounded-xl font-bold transition-all gap-2
+              ${trialDaysLeft > 0 ? "bg-blue-600 hover:bg-blue-700" : "bg-primary hover:scale-105"}
+            `}>
             <Sparkles className="w-3.5 h-3.5" />
             {trialDaysLeft > 0 ? "Продлить" : "Купить Премиум"}
           </Button>
@@ -111,7 +139,7 @@ export function SettingsPanel({
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium text-foreground flex items-center gap-2">
             <Settings className="w-4 h-4" />
-            Настройки
+            {t.title}
           </h3>
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onClose}>
             <X className="w-4 h-4" />
@@ -123,7 +151,7 @@ export function SettingsPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Type className="w-4 h-4 text-muted-foreground" />
-              <Label className="text-xs">Размер шрифта</Label>
+              <Label className="text-xs">{t.fontSize}</Label>
               <span className="text-xs text-muted-foreground ml-auto">{settings.fontSize}px</span>
             </div>
             <Slider
@@ -140,7 +168,7 @@ export function SettingsPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <AlignJustify className="w-4 h-4 text-muted-foreground" />
-              <Label className="text-xs">Межстрочный интервал</Label>
+              <Label className="text-xs">{t.lineHeight}</Label>
               <span className="text-xs text-muted-foreground ml-auto">{settings.lineHeight}</span>
             </div>
             <Slider
@@ -157,8 +185,8 @@ export function SettingsPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-muted-foreground" />
-              <Label className="text-xs">Интервал проверки</Label>
-              <span className="text-xs text-muted-foreground ml-auto">{intervalMinutes} мин</span>
+              <Label className="text-xs">{t.interval}</Label>
+              <span className="text-xs text-muted-foreground ml-auto">{intervalMinutes} {t.minutes}</span>
             </div>
             <Slider
               value={[intervalMinutes]}
@@ -173,7 +201,7 @@ export function SettingsPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-muted-foreground" />
-              <Label className="text-xs">Слов на странице</Label>
+              <Label className="text-xs">{t.wordsPerPage}</Label>
               <span className="text-xs text-muted-foreground ml-auto">{settings.wordsPerPage}</span>
             </div>
             <Slider
@@ -190,7 +218,7 @@ export function SettingsPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Type className="w-4 h-4 text-muted-foreground font-bold" />
-              <Label className="text-xs">Жирность текста</Label>
+              <Label className="text-xs">{t.fontWeight}</Label>
               <span className="text-xs text-muted-foreground ml-auto">{settings.fontWeight}</span>
             </div>
             <Slider
@@ -207,7 +235,7 @@ export function SettingsPanel({
           <div className="space-y-3 sm:col-span-2">
             <div className="flex items-center gap-2">
               <Type className="w-4 h-4 text-muted-foreground" />
-              <Label className="text-xs">Шрифт</Label>
+              <Label className="text-xs">{t.fontFamily}</Label>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
@@ -238,7 +266,7 @@ export function SettingsPanel({
           <div className="space-y-3 sm:col-span-2">
             <div className="flex items-center gap-2">
               <Palette className="w-4 h-4 text-muted-foreground" />
-              <Label className="text-xs">Тема оформления</Label>
+              <Label className="text-xs">{t.theme}</Label>
             </div>
             <div className="flex gap-2">
               {(["dark", "light", "sepia"] as const).map((theme) => (
@@ -266,7 +294,7 @@ export function SettingsPanel({
                     border: `1px solid ${theme === "light" ? "#e0e0e0" : "transparent"}`,
                   }}
                 >
-                  {theme === "dark" ? "Тёмная" : theme === "sepia" ? "Сепия" : "Светлая"}
+                  {theme === "dark" ? t.themeDark : theme === "sepia" ? t.themeSepia : t.themeLight}
                 </button>
               ))}
             </div>
@@ -276,7 +304,7 @@ export function SettingsPanel({
           <div className="space-y-4 sm:col-span-2 pt-4 border-t border-border">
             <div className="flex items-center gap-2">
               <Keyboard className="w-4 h-4 text-muted-foreground" />
-              <Label className="text-xs font-medium">Горячие клавиши</Label>
+              <Label className="text-xs font-medium">{t.hotkeys}</Label>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {[
@@ -306,10 +334,10 @@ export function SettingsPanel({
         </div>
 
         {/* Дополнительные настройки */}
-        <div className="pt-4 border-t border-border">
+        <div className="pt-4 border-t border-border space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <Label className="text-sm font-medium">Две колонки</Label>
+              <Label className="text-sm font-medium">{t.twoColumns}</Label>
               <p className="text-[10px] text-muted-foreground">Оптимально для широких мониторов</p>
             </div>
             <button
@@ -323,6 +351,27 @@ export function SettingsPanel({
                 className={`
                   pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform
                   ${settings.twoColumns ? "translate-x-6" : "translate-x-1"}
+                `}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-medium">{t.scrollMode}</Label>
+              <p className="text-[10px] text-muted-foreground">FBReader style: скролл вместо перелистывания</p>
+            </div>
+            <button
+              onClick={() => onSettingsChange({ ...settings, scrollMode: !settings.scrollMode })}
+              className={`
+                relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background
+                ${settings.scrollMode ? "bg-primary" : "bg-muted"}
+              `}
+            >
+              <span
+                className={`
+                  pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform
+                  ${settings.scrollMode ? "translate-x-6" : "translate-x-1"}
                 `}
               />
             </button>

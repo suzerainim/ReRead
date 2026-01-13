@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { Language, translations } from "@/lib/translations"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -35,6 +36,9 @@ export function SettingsDialog() {
     const [promptStyle, setPromptStyle] = useState("standard")
     const [summaryTone, setSummaryTone] = useState("educational")
     const [minWordsForSummary, setMinWordsForSummary] = useState(500)
+    const [language, setLanguage] = useState<Language>("ru")
+
+    const t = translations[language].settings
 
     // Load settings on mount
     useEffect(() => {
@@ -50,6 +54,7 @@ export function SettingsDialog() {
                 setPromptStyle(parsed.promptStyle || "standard")
                 setSummaryTone(parsed.summaryTone || "educational")
                 setMinWordsForSummary(parsed.minWordsForSummary || 500)
+                if (parsed.language) setLanguage(parsed.language)
             } catch (e) {
                 console.error("Failed to parse settings", e)
             }
@@ -57,7 +62,9 @@ export function SettingsDialog() {
     }, [])
 
     const handleSave = () => {
-        const settings = {
+        const existingSettings = JSON.parse(localStorage.getItem("reader_settings") || "{}")
+        const newSettings = {
+            ...existingSettings,
             modelProvider,
             apiKey,
             modelName,
@@ -67,9 +74,12 @@ export function SettingsDialog() {
             summaryTone,
             minWordsForSummary
         }
-        localStorage.setItem("reader_settings", JSON.stringify(settings))
+        localStorage.setItem("reader_settings", JSON.stringify(newSettings))
         setIsOpen(false)
-        // Optional: Trigger a toast or callback
+        // Refresh page to apply settings if in reader
+        if (window.location.pathname.includes("/read")) {
+            window.location.reload()
+        }
     }
 
     return (
@@ -77,14 +87,14 @@ export function SettingsDialog() {
             <DialogTrigger asChild>
                 <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground hover:text-white">
                     <Settings className="w-4 h-4 mr-2" />
-                    Настройки
+                    {t.title}
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-125 bg-[#1e1e1e] border-[#333] text-gray-200">
                 <DialogHeader>
-                    <DialogTitle>Настройки читалки</DialogTitle>
+                    <DialogTitle>{t.aiSettings}</DialogTitle>
                     <DialogDescription className="text-gray-400">
-                        Конфигурация интерфейса и AI-ассистента для пересказа.
+                        {t.aiDesc}
                     </DialogDescription>
                 </DialogHeader>
 

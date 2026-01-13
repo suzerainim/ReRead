@@ -60,7 +60,8 @@ export async function parseEPUB(file: File): Promise<EPUBBook> {
     if (!htmlContent) continue
 
     const htmlDoc = parser.parseFromString(htmlContent, "text/html")
-    const bodyText = extractTextFromHTML(htmlDoc.body)
+    const chapterDir = filePath.split("/").slice(0, -1).join("/")
+    const bodyText = await extractTextFromHTML(htmlDoc.body, zip, chapterDir)
 
     // Пытаемся найти заголовок главы
     const h1 = htmlDoc.querySelector("h1, h2, h3")?.textContent?.trim()
@@ -89,10 +90,10 @@ export async function parseEPUB(file: File): Promise<EPUBBook> {
   return { title, author, chapters, cover }
 }
 
-function extractTextFromHTML(element: Element): string {
+async function extractTextFromHTML(element: Element, zip: any, currentDir: string): Promise<string> {
   const paragraphs: string[] = []
 
-  const walk = (node: Node) => {
+  const walk = async (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
       const text = node.textContent?.trim()
       if (text) paragraphs.push(text)
@@ -100,18 +101,46 @@ function extractTextFromHTML(element: Element): string {
       const el = node as Element
       const tag = el.tagName.toLowerCase()
 
-      if (tag === "p" || tag === "div") {
-        const text = el.textContent?.trim()
-        if (text) paragraphs.push(text)
+      if (tag === "img" || tag === "image") {
+        let src = el.getAttribute("src") || el.getAttribute("xlink:href") || el.getAttribute("href")
+        if (src) {
+          // Resolve relative path
+          const resolvedPath = src.startsWith("/") ? src.slice(1) : (currentDir ? `${currentDir}/${src}` : src)
+          // Clean path (remove ../ etc)
+          const cleanPath = resolvedPath.split("/").reduce((acc: string[], part) => {
+            if (part === "..") acc.pop()
+            else if (part !== ".") acc.push(part)
+            return acc
+          }, []).join("/")
+
+          const imgFile = zip.file(cleanPath)
+          if (imgFile) {
+            const base64 = await imgFile.async("base64")
+            const ext = cleanPath.split(".").pop()?.toLowerCase() || "jpeg"
+            paragraphs.push(`IMG:data:image/${ext};base64,${base64}`)
+          }
+        }
+      } else if (tag === "p" || tag === "div") {
+        // If it contains an image, we want to walk it to extract the image
+        if (el.querySelector("img, image")) {
+          for (const child of Array.from(el.childNodes)) {
+            await walk(child)
+          }
+        } else {
+          const text = el.textContent?.trim()
+          if (text) paragraphs.push(text)
+        }
       } else if (tag === "br") {
         paragraphs.push("")
       } else if (!["script", "style", "nav", "header", "footer"].includes(tag)) {
-        el.childNodes.forEach(walk)
+        for (const child of Array.from(el.childNodes)) {
+          await walk(child)
+        }
       }
     }
   }
 
-  walk(element)
+  await walk(element)
   return paragraphs.join("\n")
 }
 

@@ -3,7 +3,35 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import type { Chapter, ReaderSettings } from "./reader"
 import { Button } from "@/components/ui/button"
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Clock, Pause, Play, ArrowLeft, ArrowRight, List, Bookmark, Search, MoreVertical, X, Plus, Trash2, FileText, Settings, Menu, Check, Heart, Copy } from "lucide-react"
+import {
+  Menu,
+  Check,
+  Heart,
+  Copy,
+  Plus,
+  Trash2,
+  ArrowLeft,
+  ArrowRight,
+  List,
+  Pause,
+  Play,
+  MoreVertical,
+  Search,
+  Settings,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  Bookmark,
+  X,
+  Type,
+  AlignJustify,
+  FileText,
+  Sparkles,
+  Book
+} from "lucide-react"
+import { Language, translations } from "@/lib/translations"
 
 interface ReadingViewProps {
   chapters: Chapter[]
@@ -29,6 +57,7 @@ interface WikiResult {
   classic?: string
   modern?: string
   url: string
+  image?: string
 }
 
 interface Note {
@@ -59,7 +88,51 @@ const MemoizedParagraph = React.memo(({
   theme: string,
   isMainPage?: boolean
 }) => {
+  const [isVisible, setIsVisible] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!ref.current) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          // Re-triggering simulation of "lazy loading" delay
+          const delay = Math.random() * 80 + 20
+          setTimeout(() => setIsVisible(true), delay)
+          observer.unobserve(entry.target)
+        }
+      },
+      { threshold: 0.01, rootMargin: "200px 0px" }
+    )
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [])
+
   const content = useMemo(() => {
+    // 1. Handle Dividers
+    if (text === "---" || text === "***") {
+      return <hr className="my-12 border-t border-white/10 w-1/3 mx-auto" />
+    }
+
+    // 2. Handle Images
+    if (text.startsWith("IMG:") || text.includes("<img")) {
+      const srcMatch = text.match(/src="([^"]+)"/) || [null, text.replace("IMG:", "").trim()]
+      const src = srcMatch[1]
+      return (
+        <figure className="my-8 space-y-3 break-inside-avoid">
+          <div className="relative group overflow-hidden rounded-2xl border border-white/10 bg-white/5 mx-auto w-fit max-w-full shadow-2xl">
+            <img
+              src={src}
+              alt="Illustration"
+              className="block h-auto max-w-full object-contain max-h-[65vh] transition-transform duration-700 group-hover:scale-[1.01]"
+              loading="lazy"
+            />
+            <div className="absolute inset-0 ring-1 ring-inset ring-white/10 rounded-2xl pointer-events-none" />
+          </div>
+        </figure>
+      )
+    }
+
     const highlights = [...multiHighlights]
     if (searchQuery.trim()) highlights.push(searchQuery.trim())
 
@@ -95,16 +168,23 @@ const MemoizedParagraph = React.memo(({
     })
   }, [text, searchQuery, multiHighlights])
 
+  const isBlock = text === "---" || text === "***" || text.startsWith("IMG:") || text.includes("<img")
+  // Don't indent very short lines (likely headers) or lines that look like "Observation X"
+  const isPossibleHeader = text.length < 50 || text.startsWith("Наблюдение") || text.includes("Глава")
+
   return (
-    <p
-      className="mb-10 text-justify opacity-90 hover:opacity-100 transition-opacity leading-relaxed"
+    <div
+      ref={ref}
+      className={`mb-10 text-justify transition-all duration-300 leading-relaxed lazy-render progressive-appear ${isVisible ? 'is-visible' : ''}`}
       style={{
-        textIndent: "2em",
+        textIndent: (isBlock || isPossibleHeader) ? "0" : "2em",
         color: theme === "sepia" ? "#5c4b37" : undefined,
+        hyphens: "auto",
+        WebkitHyphens: "auto",
       }}
     >
       {content}
-    </p>
+    </div>
   )
 })
 
@@ -128,6 +208,7 @@ export function ReadingView({
   onShowSupport,
   trialDaysLeft,
 }: ReadingViewProps) {
+  const t = translations[settings.language || "ru"].reader
   const [timeRemaining, setTimeRemaining] = useState(intervalMinutes * 60)
   const [isPaused, setIsPaused] = useState(false)
   const [showControls, setShowControls] = useState(true)
@@ -153,6 +234,10 @@ export function ReadingView({
   const [recapText, setRecapText] = useState<string | null>(null)
   const [isGeneratingRecap, setIsGeneratingRecap] = useState(false)
   const [showRecapModal, setShowRecapModal] = useState(false)
+  const [isFlipping, setIsFlipping] = useState(false)
+  const [flipDirection, setFlipDirection] = useState<'next' | 'prev' | null>(null)
+  const chapterRefs = useRef<(HTMLDivElement | null)[]>([])
+  const isSyncingScroll = useRef(false)
 
   // Load notes and bookmarks from localStorage
   useEffect(() => {
@@ -228,7 +313,8 @@ export function ReadingView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: currentChapter?.content?.slice(0, 10000) || ""
+          content: currentChapter?.content?.slice(0, 10000) || "",
+          aiSettings: settings // ReaderSettings now includes AI fields
         }),
       })
       const data = await response.json()
@@ -246,51 +332,80 @@ export function ReadingView({
 
   const currentChapter = chapters[currentChapterIndex]
 
-  const pages = useMemo(() => {
-    if (!currentChapter) return []
-
-    const paragraphs = currentChapter.content.split("\n").filter((p) => p.trim())
+  // Helper function to paginate content exactly as it will be rendered
+  const paginateContent = useCallback((content: string, effectiveWordsPerPage: number) => {
+    const paragraphs = content.split("\n").filter((p) => p.trim())
     const pagesArr: string[] = []
     let currentPageText: string[] = []
     let currentWordCount = 0
 
-    // In two-column mode, we need roughly double the words per screen
-    const effectiveWordsPerPage = settings.twoColumns ? settings.wordsPerPage * 2 : settings.wordsPerPage
+    paragraphs.forEach((paragraph) => {
+      const isImage = paragraph.startsWith("IMG:") || paragraph.includes("<img")
 
-    for (const paragraph of paragraphs) {
-      const paragraphWords = paragraph.split(/\s+/).length
-
-      if (currentWordCount + paragraphWords > effectiveWordsPerPage && currentPageText.length > 0) {
-        pagesArr.push(currentPageText.join("\n\n"))
-        currentPageText = [paragraph]
-        currentWordCount = paragraphWords
-      } else {
-        currentPageText.push(paragraph)
-        currentWordCount += paragraphWords
+      if (isImage) {
+        if (currentWordCount + 50 > effectiveWordsPerPage && currentPageText.length > 0) {
+          pagesArr.push(currentPageText.join("\n\n"))
+          currentPageText = [paragraph]
+          currentWordCount = 50
+        } else {
+          currentPageText.push(paragraph)
+          currentWordCount += 50
+        }
+        return
       }
-    }
+
+      const words = paragraph.split(/\s+/)
+      let wordIdx = 0
+
+      // Split long paragraphs if they exceed the remaining space on the page
+      while (wordIdx < words.length) {
+        const remainingOnPage = effectiveWordsPerPage - currentWordCount
+        const chunk = words.slice(wordIdx, wordIdx + remainingOnPage)
+
+        if (chunk.length === 0 && currentPageText.length > 0) {
+          pagesArr.push(currentPageText.join("\n\n"))
+          currentPageText = []
+          currentWordCount = 0
+          continue
+        }
+
+        currentPageText.push(chunk.join(" "))
+        currentWordCount += chunk.length
+        wordIdx += chunk.length
+
+        if (currentWordCount >= effectiveWordsPerPage) {
+          pagesArr.push(currentPageText.join("\n\n"))
+          currentPageText = []
+          currentWordCount = 0
+        }
+      }
+    })
 
     if (currentPageText.length > 0) {
       pagesArr.push(currentPageText.join("\n\n"))
     }
+    return pagesArr
+  }, [])
 
-    return pagesArr.length > 0 ? pagesArr : [currentChapter.content]
-  }, [currentChapter, settings.wordsPerPage, settings.twoColumns])
+  const pages = useMemo(() => {
+    if (!currentChapter) return []
+    const effectiveWordsPerPage = settings.twoColumns ? settings.wordsPerPage * 2 : settings.wordsPerPage
+    return paginateContent(currentChapter.content, effectiveWordsPerPage)
+  }, [currentChapter, settings.wordsPerPage, settings.twoColumns, paginateContent])
 
   const currentPageContent = pages[currentPage] || ""
   const totalPages = pages.length
 
-  // Optimize word count calculations with caching
+  // Calculate EXACT stats for all chapters to ensure progress bar and page counts are 100% accurate
   const chapterStats = useMemo(() => {
     const effectiveWordsPerPage = settings.twoColumns ? settings.wordsPerPage * 2 : settings.wordsPerPage
     return chapters.map(ch => {
-      const words = ch.content.split(/\s+/).filter(Boolean).length
+      const chapterPages = paginateContent(ch.content, effectiveWordsPerPage)
       return {
-        words,
-        pages: Math.ceil(words / effectiveWordsPerPage)
+        pages: chapterPages.length || 1
       }
     })
-  }, [chapters, settings.wordsPerPage, settings.twoColumns])
+  }, [chapters, settings.wordsPerPage, settings.twoColumns, paginateContent])
 
   const totalPagesInBook = useMemo(() => {
     return chapterStats.reduce((acc, stats) => acc + stats.pages, 0)
@@ -338,17 +453,24 @@ export function ReadingView({
     }, 3000)
   }
 
-  useEffect(() => {
-    return () => {
-      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current)
+  // Animation wrapper for page changes
+  const animatePageChange = useCallback((dir: 'next' | 'prev', callback: () => void) => {
+    // If it's page mode, we add a tiny bit of feedback delay for the appearance effect
+    if (!settings.scrollMode) {
+      setIsFlipping(true);
+      setTimeout(() => {
+        callback();
+        setIsFlipping(false);
+      }, 50);
+    } else {
+      callback();
     }
-  }, [])
+  }, [settings.scrollMode])
 
   const goToNextPage = useCallback(() => {
     if (currentPage < totalPages - 1) {
       onPageChange(currentPage + 1, currentPageContent)
     } else if (currentChapterIndex < chapters.length - 1) {
-      // Переходим к следующей главе
       onPageChange(0, currentPageContent)
       onChapterChange(currentChapterIndex + 1)
     }
@@ -358,16 +480,34 @@ export function ReadingView({
     if (currentPage > 0) {
       onPageChange(currentPage - 1)
     } else if (currentChapterIndex > 0) {
-      // Переходим к предыдущей главе на последнюю страницу
       const prevChapter = chapters[currentChapterIndex - 1]
       const prevWords = prevChapter.content.split(/\s+/).length
       const effectiveWordsPerPage = settings.twoColumns ? settings.wordsPerPage * 2 : settings.wordsPerPage
       const lastPage = Math.max(0, Math.ceil(prevWords / effectiveWordsPerPage) - 1)
       onChapterChange(currentChapterIndex - 1)
-      // Используем setTimeout чтобы дождаться обновления главы
       setTimeout(() => onPageChange(lastPage), 50)
     }
   }, [currentPage, currentChapterIndex, chapters, settings.wordsPerPage, settings.twoColumns, onPageChange, onChapterChange])
+
+  // Handle discrete navigation (keys/buttons) with potential animation
+  const handleDiscreteNavigation = useCallback((dir: 'next' | 'prev') => {
+    if (showSearch || isAddingNote || showRecapModal) return
+
+    if (settings.scrollMode) {
+      // In scroll mode, discrete navigation should scrolls smoothly
+      const container = scrollAreaRef.current;
+      if (container) {
+        const scrollAmount = container.clientHeight * 0.9;
+        container.scrollBy({ top: dir === 'next' ? scrollAmount : -scrollAmount, behavior: 'smooth' });
+      }
+    } else {
+      // In page mode, trigger normal page turn with animation wrapper
+      animatePageChange(dir, () => {
+        if (dir === 'next') goToNextPage();
+        else goToPrevPage();
+      });
+    }
+  }, [settings.scrollMode, showSearch, isAddingNote, showRecapModal, goToNextPage, goToPrevPage, animatePageChange]);
 
   const touchStartX = useRef<number | null>(null)
 
@@ -380,18 +520,35 @@ export function ReadingView({
     if (touchStartX.current === null) return
     const diff = e.changedTouches[0].clientX - touchStartX.current
     if (Math.abs(diff) > 50) {
-      if (diff > 0) goToPrevPage()
-      else goToNextPage()
+      if (diff > 0) handleDiscreteNavigation('prev')
+      else handleDiscreteNavigation('next')
     }
     touchStartX.current = null
   }
 
+  // Search Result Navigation
+  const goToNextSearchResult = useCallback(() => {
+    if (searchResults.length === 0) return
+    const nextIdx = (currentSearchResultIndex + 1) % searchResults.length
+    setCurrentSearchResultIndex(nextIdx)
+    onChapterChange(searchResults[nextIdx].chapterIndex)
+    onPageChange(searchResults[nextIdx].pageIndex)
+  }, [searchResults, currentSearchResultIndex, onChapterChange, onPageChange])
+
+  const goToPrevSearchResult = useCallback(() => {
+    if (searchResults.length === 0) return
+    const prevIdx = (currentSearchResultIndex - 1 + searchResults.length) % searchResults.length
+    setCurrentSearchResultIndex(prevIdx)
+    onChapterChange(searchResults[prevIdx].chapterIndex)
+    onPageChange(searchResults[prevIdx].pageIndex)
+  }, [searchResults, currentSearchResultIndex, onChapterChange, onPageChange])
+
   const scrollAreaRef = useRef<HTMLDivElement>(null)
 
+  // Navigation & Shortcuts Handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger shortcuts if focus is in an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLButtonElement) {
         if (e.key === "Escape") {
           setShowSearch(false)
           setIsAddingNote(false)
@@ -417,58 +574,117 @@ export function ReadingView({
       }
 
       const key = e.key.toLowerCase()
-      const hkNext = hk.nextPage.toLowerCase()
-      const hkPrev = hk.prevPage.toLowerCase()
-      const hkSearch = hk.search.toLowerCase()
-      const hkBookmark = hk.bookmark.toLowerCase()
-      const hkSettings = hk.settings.toLowerCase()
-      const hkToc = hk.toc.toLowerCase()
-      const hkNotes = hk.notes.toLowerCase()
-      const hkPause = hk.pause.toLowerCase()
-
-      if (e.key === hk.nextPage || key === hkNext) {
+      if (e.key === hk.nextPage || key === hk.nextPage.toLowerCase()) {
         e.preventDefault()
-        goToNextPage()
-      } else if (e.key === hk.prevPage || key === hkPrev) {
+        handleDiscreteNavigation('next')
+      } else if (e.key === hk.prevPage || key === hk.prevPage.toLowerCase()) {
         e.preventDefault()
-        goToPrevPage()
-      } else if (key === hkSearch || e.key === "/" || (e.ctrlKey && key === "f")) {
+        handleDiscreteNavigation('prev')
+      } else if (key === hk.search.toLowerCase() || e.key === "/" || (e.ctrlKey && key === "f")) {
         e.preventDefault()
         setShowSearch(true)
-      } else if (key === hkBookmark) {
+      } else if (key === hk.bookmark.toLowerCase()) {
         e.preventDefault()
         toggleBookmark()
-      } else if (key === hkSettings) {
+      } else if (key === hk.settings.toLowerCase()) {
         e.preventDefault()
         onToggleSettings?.()
-      } else if (key === hkToc || (hk.toc === "m" && (key === "t" || key === "T"))) {
+      } else if (key === hk.toc.toLowerCase() || (hk.toc === "m" && (key === "t" || key === "T"))) {
         e.preventDefault()
         onToggleToc?.()
-      } else if (key === hkNotes) {
+      } else if (key === hk.notes.toLowerCase()) {
         e.preventDefault()
         setShowNotesPanel((prev) => !prev)
-      } else if (key === hkPause) {
+      } else if (key === hk.pause.toLowerCase()) {
         e.preventDefault()
         setIsPaused((prev) => !prev)
       } else if (e.key === "Escape") {
         setShowSearch(false)
         setShowNotesPanel(false)
-      } else if (e.key === " ") {
-        // Space for next page if not at the bottom
-        const scrollContainer = scrollAreaRef.current
-        if (scrollContainer) {
-          const isAtBottom =
-            Math.abs(scrollContainer.scrollHeight - scrollContainer.clientHeight - scrollContainer.scrollTop) < 10
-          if (isAtBottom) {
-            e.preventDefault()
-            goToNextPage()
-          }
-        }
       }
     }
+
+    const handleWheel = (e: WheelEvent) => {
+      if (isAddingNote || showSearch || showRecapModal) return
+      if (settings.scrollMode) return
+
+      if (Math.abs(e.deltaY) > 50) {
+        if (e.deltaY > 0) handleDiscreteNavigation('next')
+        else handleDiscreteNavigation('prev')
+      }
+    }
+
     window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [goToNextPage, goToPrevPage, onToggleSettings, onToggleToc, toggleBookmark, showSearch])
+    window.addEventListener("wheel", handleWheel)
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+      window.removeEventListener("wheel", handleWheel)
+    }
+  }, [handleDiscreteNavigation, toggleBookmark, onToggleSettings, onToggleToc, settings.hotkeys, settings.scrollMode, isAddingNote, showSearch, showRecapModal])
+
+  // Click handler for toggling controls
+  useEffect(() => {
+    const handleContainerClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement
+      if (target.closest('.nav-zone, button, .selection-box-trigger, input, textarea, a')) return
+      setShowControls(prev => !prev)
+    }
+
+    const container = scrollAreaRef.current
+    container?.addEventListener("click", handleContainerClick)
+    return () => container?.removeEventListener("click", handleContainerClick)
+  }, [])
+
+  // Sync scroll on mount or mode change
+  useEffect(() => {
+    if (settings.scrollMode && scrollAreaRef.current) {
+      const target = chapterRefs.current[currentChapterIndex];
+      if (target) {
+        isSyncingScroll.current = true;
+        target.scrollIntoView({ block: 'start' });
+        setTimeout(() => { isSyncingScroll.current = false; }, 100);
+      }
+    }
+  }, [settings.scrollMode, currentChapterIndex]);
+
+  // Ribbon Mode Intersection Observer to track chapter
+  useEffect(() => {
+    if (!settings.scrollMode || !scrollAreaRef.current) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (isSyncingScroll.current) return;
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const index = Number(entry.target.getAttribute('data-chapter-index'));
+            if (!isNaN(index) && index !== currentChapterIndex) {
+              onChapterChange(index);
+              onPageChange(0);
+            }
+          }
+        });
+      },
+      {
+        root: scrollAreaRef.current,
+        threshold: 0.1,
+        rootMargin: '-20% 0px -70% 0px'
+      }
+    );
+
+    chapterRefs.current.forEach((ref) => {
+      if (ref) observer.observe(ref);
+    });
+
+    return () => observer.disconnect();
+  }, [settings.scrollMode, chapters, currentChapterIndex, onChapterChange, onPageChange]);
+
+  // Reset scroll when page changes (only in Page Mode)
+  useEffect(() => {
+    if (scrollAreaRef.current && !settings.scrollMode) {
+      scrollAreaRef.current.scrollTop = 0
+    }
+  }, [currentPage, currentChapterIndex, settings.scrollMode])
 
   // Handle Text Selection
   useEffect(() => {
@@ -533,10 +749,13 @@ export function ReadingView({
     const term = selectedText.trim()
     if (!term) return
 
+    // Immediately hide the selection tooltip to prevent interference
+    setSelectionBox(null)
+
     setIsWikiLoading(true)
     setActiveWikiTab('classic') // Reset to first tab
     try {
-      const res = await fetch(`/api/wiki-lookup?term=${encodeURIComponent(term)}`)
+      const res = await fetch(`/api/wiki-lookup?term=${encodeURIComponent(term)}&lang=${settings.language}`)
       const data = await res.json()
       if (!data.error) {
         setWikiData(data)
@@ -545,8 +764,9 @@ export function ReadingView({
       console.error(err)
     } finally {
       setIsWikiLoading(false)
-      // Keep selected text so it can still be quoted or saved as note after closing wiki
-      setSelectionBox(null)
+      // Clear selected text only after modal is ready or failed
+      // to avoid re-triggering selection logic
+      setSelectedText("")
     }
   }
 
@@ -569,7 +789,8 @@ export function ReadingView({
         let pageIdx = 0
 
         paragraphs.forEach((paragraph) => {
-          const words = paragraph.split(/\s+/).length
+          const isImage = paragraph.startsWith("IMG:") || paragraph.includes("<img")
+          const words = isImage ? 50 : paragraph.split(/\s+/).length
           if (currentWordCount + words > effectiveWordsPerPage && currentPageText.length > 0) {
             const content = currentPageText.join("\n\n")
             if (content.toLowerCase().includes(searchQuery.toLowerCase())) {
@@ -595,32 +816,11 @@ export function ReadingView({
       setSearchResults(results)
       if (results.length > 0) {
         setCurrentSearchResultIndex(0)
-        // Optionally jump to first result
       }
-    }, 400) // 400ms delay
+    }, 400)
 
     return () => clearTimeout(timer)
   }, [searchQuery, chapters, settings.wordsPerPage, settings.twoColumns])
-
-  const handleSearchChange = (query: string) => {
-    setSearchQuery(query)
-  }
-
-  const goToNextSearchResult = () => {
-    if (searchResults.length === 0) return
-    const nextIdx = (currentSearchResultIndex + 1) % searchResults.length
-    setCurrentSearchResultIndex(nextIdx)
-    onChapterChange(searchResults[nextIdx].chapterIndex)
-    onPageChange(searchResults[nextIdx].pageIndex)
-  }
-
-  const goToPrevSearchResult = () => {
-    if (searchResults.length === 0) return
-    const prevIdx = (currentSearchResultIndex - 1 + searchResults.length) % searchResults.length
-    setCurrentSearchResultIndex(prevIdx)
-    onChapterChange(searchResults[prevIdx].chapterIndex)
-    onPageChange(searchResults[prevIdx].pageIndex)
-  }
 
   useEffect(() => {
     if (showSearch) {
@@ -666,10 +866,10 @@ export function ReadingView({
             <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
           <div className="h-4 w-px bg-white/10 mx-0.5" />
-          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white" onClick={goToPrevPage}>
+          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white" onClick={goToPrevPage} title={t.prevPage}>
             <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white" onClick={goToNextPage}>
+          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white" onClick={goToNextPage} title={t.nextPage}>
             <ArrowRight className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
           <div className="h-4 w-px bg-white/10 mx-0.5" />
@@ -678,7 +878,7 @@ export function ReadingView({
             size="icon"
             className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white"
             onClick={onToggleToc}
-            title="Оглавление"
+            title={t.toc}
           >
             <Menu className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
@@ -690,7 +890,7 @@ export function ReadingView({
             size="icon"
             className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showNotesPanel ? 'text-purple-400 bg-purple-500/10' : 'text-gray-400 hover:text-white'}`}
             onClick={() => setShowNotesPanel(!showNotesPanel)}
-            title="Заметки"
+            title={t.notes}
           >
             <List className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
@@ -700,7 +900,7 @@ export function ReadingView({
             size="icon"
             className="h-8 w-8 sm:h-7 sm:w-7 text-rose-400/80 hover:text-rose-400"
             onClick={onShowSupport}
-            title="Поддержать"
+            title={t.support}
           >
             <Heart className="w-4 h-4 sm:w-3.5 sm:h-3.5 fill-current" />
           </Button>
@@ -710,7 +910,7 @@ export function ReadingView({
             size="icon"
             className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showRecapModal ? 'text-amber-400 bg-amber-500/10' : 'text-gray-400 hover:text-white'}`}
             onClick={handleGenerateRecap}
-            title="AI Пересказ"
+            title={t.aiRecap}
           >
             <FileText className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
@@ -725,7 +925,7 @@ export function ReadingView({
             size="icon"
             className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showSearch ? 'text-blue-500 bg-blue-500/10' : 'text-gray-400 hover:text-white'}`}
             onClick={() => setShowSearch(!showSearch)}
-            title="Поиск"
+            title={t.search}
           >
             <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
@@ -735,43 +935,52 @@ export function ReadingView({
             size="icon"
             className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white"
             onClick={onToggleSettings}
-            title="Настройки"
+            title={t.settings}
           >
             <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
         </div>
+      </div>
 
-        <span className="hidden lg:inline-block text-[9px] text-gray-500 font-medium ml-1 whitespace-nowrap">
-          {pagesReadBefore + currentPage + 1} / {totalPagesInBook}
-        </span>
+      {/* FBReader Style Sticky Header */}
+      <div className="sticky top-0 z-40 w-full h-7 bg-black/60 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-10 text-[9px] uppercase tracking-widest text-white/20 font-medium select-none pointer-events-none">
+        <div className="truncate max-w-[60%]">
+          {currentChapter?.title || "Reading"}
+        </div>
+        <div className="flex items-center gap-4">
+          <span className="hidden sm:inline opacity-50">{bookTitle}</span>
+          <span className="text-white/50 bg-white/5 px-2 py-0.5 rounded-sm">
+            Страница {pagesReadBefore + currentPage + 1} из {totalPagesInBook}
+          </span>
+        </div>
       </div>
 
       {/* Main Content Area */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Navigation Zones - Discrete on Mobile, Visible on Desktop */}
+        {/* Navigation Zones - Only clickable areas turned into discrete zones */}
         <div
           className={`
-            absolute left-0 top-0 bottom-0 w-[12%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500
+            nav-zone absolute left-0 top-0 bottom-0 w-12 sm:w-16 z-30 cursor-pointer group flex items-center justify-center transition-all duration-500
             ${showControls ? "opacity-100" : "opacity-0 sm:opacity-100"}
           `}
-          onClick={(e) => { e.stopPropagation(); goToPrevPage(); }}
+          onClick={(e) => { e.stopPropagation(); handleDiscreteNavigation('prev'); }}
         >
           <div className="relative flex items-center justify-center">
-            <div className="w-1.5 h-24 sm:w-2.5 sm:h-40 bg-white/10 sm:bg-white/5 rounded-full transition-all duration-300 backdrop-blur-sm group-hover:bg-white/20 sm:group-hover:bg-white/40" />
-            <ChevronLeft className="absolute w-5 h-5 text-white/40 group-hover:text-white/80 transition-all duration-300" />
+            <div className="w-1.5 h-24 sm:w-2 sm:h-40 bg-white/10 sm:bg-white/5 rounded-full transition-all duration-300 backdrop-blur-sm group-hover:bg-white/20 sm:group-hover:bg-white/40" />
+            <ChevronLeft className="absolute w-4 h-4 sm:w-5 sm:h-5 text-white/40 group-hover:text-white/80 transition-all duration-300" />
           </div>
         </div>
 
         <div
           className={`
-            absolute right-0 top-0 bottom-0 w-[12%] sm:w-[6%] z-30 cursor-pointer group flex items-center justify-center transition-all duration-500
+            nav-zone absolute right-0 top-0 bottom-0 w-12 sm:w-16 z-30 cursor-pointer group flex items-center justify-center transition-all duration-500
             ${showControls ? "opacity-100" : "opacity-0 sm:opacity-100"}
           `}
-          onClick={(e) => { e.stopPropagation(); goToNextPage(); }}
+          onClick={(e) => { e.stopPropagation(); handleDiscreteNavigation('next'); }}
         >
           <div className="relative flex items-center justify-center">
-            <div className="w-1.5 h-24 sm:w-2.5 sm:h-40 bg-white/10 sm:bg-white/5 rounded-full transition-all duration-300 backdrop-blur-sm group-hover:bg-white/20 sm:group-hover:bg-white/40" />
-            <ChevronRight className="absolute w-5 h-5 text-white/40 group-hover:text-white/80 transition-all duration-300" />
+            <div className="w-1.5 h-24 sm:w-2 sm:h-40 bg-white/10 sm:bg-white/5 rounded-full transition-all duration-300 backdrop-blur-sm group-hover:bg-white/20 sm:group-hover:bg-white/40" />
+            <ChevronRight className="absolute w-4 h-4 sm:w-5 sm:h-5 text-white/40 group-hover:text-white/80 transition-all duration-300" />
           </div>
         </div>
 
@@ -796,83 +1005,213 @@ export function ReadingView({
         </button>
 
         {/* Scrollable Text Area */}
-        <div ref={scrollAreaRef} className="flex-1 overflow-y-auto px-4 lg:px-16 py-6 lg:py-12 custom-scrollbar">
-          <div className="max-w-400 mx-auto min-h-full">
-            <div
-              key={`${currentChapterIndex}-${currentPage}`}
-              className="animate-page-turn"
-              style={{
-                fontSize: `${settings.fontSize}px`,
-                lineHeight: settings.lineHeight,
-                fontWeight: settings.fontWeight,
-                fontFamily: settings.fontFamily === "serif" ? "Merriweather, serif" : "Inter, sans-serif",
-              }}
-            >
-              {currentPage === 0 && (
-                <h1
-                  className="font-bold mb-12 leading-tight"
-                  style={{
-                    fontSize: `${settings.fontSize + 12}px`,
-                    fontWeight: settings.fontWeight + 200 > 900 ? 900 : settings.fontWeight + 200,
-                    color: settings.theme === "sepia" ? "#3d3226" : "#ffffff",
-                    columnSpan: "all",
-                  }}
-                >
-                  {currentChapter?.title}
-                </h1>
-              )}
+        <div ref={scrollAreaRef} className={`flex-1 overflow-y-auto px-6 sm:px-8 lg:px-12 py-2 lg:py-4 custom-scrollbar ${settings.scrollMode ? "scroll-smooth" : ""}`}>
+          <div className="max-w-500 mx-auto min-h-full">
+            {settings.scrollMode ? (
+              // Monolithic Scroll Mode: NO KEY on container to avoid flashes
+              <div key="monolithic-ribbon" className="space-y-12 pb-20">
+                {chapters.map((chapter, idx) => {
+                  const isIntro = idx === 0 && chapter.title.toLowerCase().includes("intro") || idx === 0;
 
-              <article
-                className="cursor-default selection:bg-blue-500/20 reading-article"
+                  return (
+                    <div
+                      key={`chapter-${idx}`}
+                      ref={(el) => { chapterRefs.current[idx] = el as HTMLDivElement }}
+                      data-chapter-index={idx}
+                      className="relative"
+                      style={{
+                        fontSize: `${settings.fontSize}px`,
+                        lineHeight: settings.lineHeight,
+                        fontWeight: settings.fontWeight,
+                        fontFamily: settings.fontFamily === "serif"
+                          ? "Merriweather, serif"
+                          : settings.fontFamily === "sans-serif"
+                            ? "Inter, sans-serif"
+                            : settings.fontFamily,
+                      }}
+                    >
+                      {/* Chapter Title (Internal) */}
+                      {!isIntro && (
+                        <h1
+                          className="font-bold mb-12 leading-tight border-l-4 border-blue-500/30 pl-6"
+                          style={{
+                            fontSize: `${settings.fontSize + 12}px`,
+                            fontWeight: settings.fontWeight + 200 > 900 ? 900 : settings.fontWeight + 200,
+                            color: settings.theme === "sepia" ? "#3d3226" : "#ffffff",
+                          }}
+                        >
+                          {chapter.title}
+                        </h1>
+                      )}
+
+                      {/* Special layout for Intro/Cover page: Description Left, Image Right */}
+                      {isIntro && idx === 0 ? (
+                        <div className="flex flex-col lg:flex-row gap-8 items-start mb-8 min-h-[30vh]">
+                          <div className="flex-1 space-y-4">
+                            <div className="space-y-1">
+                              <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white leading-none">
+                                {bookTitle}
+                              </h1>
+                              <p className="text-lg text-blue-400 font-medium tracking-wide">
+                                {bookAuthor}
+                              </p>
+                            </div>
+                            <div className="text-base opacity-80 leading-relaxed text-justify italic max-w-2xl">
+                              {/* Extract description: skip anything that looks like an image tag or placeholder */}
+                              {chapter.content.split("\n\n")
+                                .filter(p => !p.trim().startsWith("IMG:") && !p.includes("<img") && p.trim().length > 10)
+                                .slice(0, 3)
+                                .join("\n\n")}
+                            </div>
+                          </div>
+                          {bookCover && (
+                            <div className="shrink-0">
+                              <img
+                                src={bookCover}
+                                alt="Cover"
+                                className="w-48 sm:w-64 h-auto rounded-xl shadow-2xl border border-white/10"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+
+                      <article
+                        className="cursor-default selection:bg-blue-500/20 reading-article"
+                        lang={settings.language || "ru"}
+                        style={{
+                          textAlign: "justify",
+                          textJustify: "inter-word",
+                          hyphens: "auto",
+                          WebkitHyphens: "auto",
+                          columnCount: 1,
+                        }}
+                      >
+                        <div className="space-y-6">
+                          {chapter.content.split("\n\n").map((paragraph, i) => {
+                            // Avoid double illustration: strictly skip first few images in intro
+                            const pTrim = paragraph.trim();
+                            const isImage = pTrim.startsWith("IMG:") || pTrim.includes("<img");
+                            if (isIntro && isImage && i < 5) return null;
+
+                            return paragraph.trim() && (
+                              <MemoizedParagraph
+                                key={i}
+                                text={paragraph}
+                                searchQuery={searchQuery}
+                                multiHighlights={queryParts}
+                                theme={settings.theme}
+                              />
+                            )
+                          })}
+                        </div>
+                      </article>
+                      {idx < chapters.length - 1 && (
+                        <div className="mt-24 h-px w-full bg-linear-to-r from-transparent via-white/10 to-transparent" />
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              // Traditional Page Mode: Render only current chapter page
+              <div
+                key={`page-${currentChapterIndex}-${currentPage}`}
+                className="animate-page-turn"
                 style={{
-                  columnCount: settings.twoColumns ? 2 : 1,
-                  columnGap: "6rem",
-                  columnRule: settings.twoColumns ? "1px solid rgba(255,255,255,0.06)" : "none",
-                  textAlign: "justify",
-                  textJustify: "inter-word",
-                  hyphens: "auto",
+                  fontSize: `${settings.fontSize}px`,
+                  lineHeight: settings.lineHeight,
+                  fontWeight: settings.fontWeight,
+                  fontFamily: settings.fontFamily === "serif"
+                    ? "Merriweather, serif"
+                    : settings.fontFamily === "sans-serif"
+                      ? "Inter, sans-serif"
+                      : settings.fontFamily,
                 }}
               >
-                <div className="space-y-6">
-                  {currentPageContent.split("\n\n").map((paragraph, i) => (
-                    paragraph.trim() && (
-                      <MemoizedParagraph
-                        key={i}
-                        text={paragraph}
-                        searchQuery={searchQuery}
-                        multiHighlights={queryParts}
-                        theme={settings.theme}
-                      />
-                    )
-                  ))}
-                </div>
-              </article>
-            </div>
+                {currentPage === 0 && currentChapterIndex !== 0 && (
+                  <h1
+                    className="font-bold mb-12 leading-tight"
+                    style={{
+                      fontSize: `${settings.fontSize + 12}px`,
+                      fontWeight: settings.fontWeight + 200 > 900 ? 900 : settings.fontWeight + 200,
+                      color: settings.theme === "sepia" ? "#3d3226" : "#ffffff",
+                    }}
+                  >
+                    {currentChapter?.title}
+                  </h1>
+                )}
+
+                {/* Cover Page Logic for Traditional Mode */}
+                {currentChapterIndex === 0 && currentPage === 0 ? (
+                  <div className="flex flex-col lg:flex-row gap-8 items-start mb-8 min-h-[30vh]">
+                    <div className="flex-1 space-y-4">
+                      <h1 className="text-3xl font-black text-white">{bookTitle}</h1>
+                      <p className="text-lg text-blue-400">{bookAuthor}</p>
+                      <div className="text-base opacity-70 italic leading-relaxed max-w-2xl">
+                        {currentChapter?.content.split("\n\n")
+                          .filter(p => !p.trim().startsWith("IMG:") && p.trim().length > 10)
+                          .slice(0, 2)
+                          .join("\n\n")}
+                      </div>
+                    </div>
+                    {bookCover && (
+                      <div className="shrink-0">
+                        <img src={bookCover} className="w-48 sm:w-64 h-auto rounded-xl shadow-2xl border border-white/10" alt="Cover" />
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+
+                <article
+                  className="cursor-default selection:bg-blue-500/20 reading-article"
+                  lang={settings.language || "ru"}
+                  style={{
+                    columnCount: settings.twoColumns ? 2 : 1,
+                    columnGap: "6rem",
+                    columnRule: settings.twoColumns ? "1px solid rgba(255,255,255,0.06)" : "none",
+                    textAlign: "justify",
+                    textJustify: "inter-word",
+                    hyphens: "auto",
+                    WebkitHyphens: "auto",
+                  }}
+                >
+                  <div className="space-y-6">
+                    {currentPageContent.split("\n\n").map((paragraph, i) => {
+                      const isImage = paragraph.startsWith("IMG:") || paragraph.includes("<img");
+                      if (currentChapterIndex === 0 && currentPage === 0 && isImage) return null;
+
+                      return paragraph.trim() && (
+                        <MemoizedParagraph
+                          key={i}
+                          text={paragraph}
+                          searchQuery={searchQuery}
+                          multiHighlights={queryParts}
+                          theme={settings.theme}
+                        />
+                      )
+                    })}
+                  </div>
+                </article>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Feature Locked Modal */}
         {isFeatureLocked && (
-          <div className="absolute inset-0 z-100 flex items-center justify-center bg-background/80 backdrop-blur-md">
-            <div className="max-w-sm w-full p-8 bg-card border border-border rounded-3xl shadow-2xl text-center space-y-6 animate-in zoom-in-95 duration-300">
-              <div className="w-16 h-16 bg-blue-500/10 rounded-2xl flex items-center justify-center mx-auto">
-                <FileText className="w-8 h-8 text-blue-500" />
+          <div className="fixed inset-0 z-150 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+            <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-sm rounded-3xl p-8 text-center space-y-6">
+              <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto">
+                <Sparkles className="w-8 h-8 text-amber-500" />
               </div>
-              <div>
-                <h3 className="text-xl font-bold">Пробный период завершен</h3>
-                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                  Функция глубокого пересказа глав через AI доступна только в Премиум версии.
-                </p>
+              <div className="space-y-2">
+                <h3 className="text-xl font-bold text-white">Пробный период истёк</h3>
+                <p className="text-sm text-white/60">Для использования AI-функций необходимо приобрести полную версию.</p>
               </div>
-              <Button
-                onClick={() => setIsFeatureLocked(false)}
-                className="w-full bg-blue-600 hover:bg-blue-700 h-12 rounded-xl"
-              >
+              <Button onClick={() => setIsFeatureLocked(false)} className="w-full bg-amber-600 hover:bg-amber-500 py-6 rounded-2xl font-bold">
                 Понятно
               </Button>
-              <p className="text-[10px] text-muted-foreground">
-                Поиск определений и чтение остаются бесплатными навсегда.
-              </p>
             </div>
           </div>
         )}
@@ -908,7 +1247,7 @@ export function ReadingView({
                 <input
                   ref={searchInputRef}
                   type="text"
-                  placeholder="Найти в книге..."
+                  placeholder={t.search || "Search..."}
                   className="w-full bg-white/5 border-none h-9 pl-10 pr-10 rounded-xl text-sm text-white outline-none"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -1028,7 +1367,7 @@ export function ReadingView({
                 id="copy-quote-btn"
               >
                 <Copy className="w-3.5 h-3.5" />
-                Цитата
+                {t.quote}
               </button>
             </div>
           </div>
@@ -1038,7 +1377,7 @@ export function ReadingView({
       {/* Wiki Modal with Tabs */}
       {
         (wikiData || isWikiLoading) && (
-          <div className="fixed inset-0 z-110 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in">
+          <div className="fixed inset-0 z-110 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in selection-box-trigger">
             <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-sm rounded-4xl shadow-3xl overflow-hidden ring-1 ring-white/5">
               <div className="p-4 border-b border-white/5 flex items-center justify-between bg-white/2">
                 <span className="text-[10px] uppercase font-black text-white/40 ml-4 tracking-[0.2em]">Справка</span>
@@ -1072,6 +1411,20 @@ export function ReadingView({
                   </div>
                 ) : (
                   <div className="space-y-6">
+                    {wikiData?.image && (
+                      <div className="relative group w-full aspect-video overflow-hidden rounded-2xl border border-white/5 bg-white/5 animate-in fade-in zoom-in-95 duration-700">
+                        <img
+                          src={wikiData.image}
+                          alt={wikiData.title}
+                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black/80 to-transparent" />
+                        <div className="absolute bottom-3 left-4 flex items-center gap-2">
+                          <Sparkles className="w-3 h-3 text-blue-400" />
+                          <span className="text-[9px] font-bold text-white/60 tracking-widest uppercase">Иллюстрация термина</span>
+                        </div>
+                      </div>
+                    )}
                     <h3 className="text-xl font-black text-white leading-tight">{wikiData?.title}</h3>
                     <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
                       <p className="text-[14px] text-white/70 leading-relaxed max-h-64 overflow-y-auto pr-2 custom-scrollbar font-medium">
@@ -1164,7 +1517,7 @@ export function ReadingView({
         showNotesPanel && (
           <div className="fixed inset-y-0 right-0 w-80 bg-[#1c1c1e] border-l border-white/10 z-100 shadow-3xl animate-in slide-in-from-right duration-300 flex flex-col">
             <div className="p-4 border-b border-white/5 flex items-center justify-between shrink-0">
-              <span className="text-xs font-bold text-white/60">МАТЕРИАЛЫ</span>
+              <span className="text-xs font-bold text-white/60">{t.materials}</span>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowNotesPanel(false)}>
                 <X className="w-4 h-4" />
               </Button>
@@ -1173,9 +1526,9 @@ export function ReadingView({
             <div className="flex-1 overflow-y-auto p-4 space-y-8 no-scrollbar pb-20">
               {/* Bookmarks Section */}
               <section>
-                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">Закладки</h4>
+                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">{t.bookmarks}</h4>
                 {bookmarks.length === 0 ? (
-                  <p className="text-[11px] text-white/20 italic">Нет закладок</p>
+                  <p className="text-[11px] text-white/20 italic">{t.noBookmarks}</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
                     {bookmarks.map((b, i) => (
@@ -1197,9 +1550,9 @@ export function ReadingView({
 
               {/* Notes Section */}
               <section>
-                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">Заметки</h4>
+                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">{t.notes}</h4>
                 {notes.length === 0 ? (
-                  <p className="text-[11px] text-white/20 italic">Нет заметок</p>
+                  <p className="text-[11px] text-white/20 italic">{t.noNotes}</p>
                 ) : (
                   <div className="space-y-4">
                     {notes.map(note => (
@@ -1223,6 +1576,6 @@ export function ReadingView({
           </div>
         )
       }
-    </div >
+    </div>
   )
 }

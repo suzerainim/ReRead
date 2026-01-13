@@ -50,14 +50,14 @@ export function parseFB2(xmlString: string): FB2Book {
     if (sections.length > 0) {
       sections.forEach((section, index) => {
         const chapterTitle = section.querySelector("title")?.textContent?.trim() || `Глава ${index + 1}`
-        const content = extractTextFromSection(section)
+        const content = extractTextFromSection(section, doc)
         if (content.trim()) {
           chapters.push({ title: chapterTitle, content })
         }
       })
     } else {
       // Если нет секций, берём весь текст как одну главу
-      const content = extractTextFromSection(body)
+      const content = extractTextFromSection(body, doc)
       chapters.push({ title: "Текст", content })
     }
   }
@@ -71,18 +71,31 @@ export function parseFB2(xmlString: string): FB2Book {
   return { title, author, chapters, cover }
 }
 
-function extractTextFromSection(element: Element): string {
+function extractTextFromSection(element: Element, doc: Document): string {
   const paragraphs: string[] = []
 
   // Рекурсивно обрабатываем элементы
   const processNode = (node: Element) => {
-    const tagName = node.tagName.toLowerCase()
+    const tagName = node.tagName.toLowerCase().split(":").pop() // Handle namespaces
 
     if (tagName === "p") {
       const text = node.textContent?.trim()
       if (text) paragraphs.push(text)
     } else if (tagName === "empty-line") {
       paragraphs.push("")
+    } else if (tagName === "image") {
+      const href = node.getAttribute("l:href") || node.getAttribute("xlink:href")
+      if (href) {
+        const binaryId = href.replace("#", "")
+        const binary = doc.querySelector(`binary[id="${binaryId}"], binary#${binaryId}`)
+        if (binary) {
+          const contentType = binary.getAttribute("content-type") || "image/jpeg"
+          const base64 = binary.textContent?.trim()
+          if (base64) {
+            paragraphs.push(`IMG:data:${contentType};base64,${base64}`)
+          }
+        }
+      }
     } else if (tagName === "title") {
       // Пропускаем заголовки - они уже обработаны
     } else if (tagName === "section") {

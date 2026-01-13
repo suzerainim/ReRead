@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { CheckCircle, XCircle, Loader2, BookOpen, X } from "lucide-react"
+import { Language, translations } from "@/lib/translations"
 
 interface CheckModalProps {
   content: string
@@ -25,6 +26,9 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
   const [question, setQuestion] = useState<string | null>(null)
   const [isGeneratingQuestion, setIsGeneratingQuestion] = useState(true)
   const [aiSettings, setAiSettings] = useState<any>(null)
+
+  const currentLang = (aiSettings?.language as Language) || "ru"
+  const t = translations[currentLang].ai
 
   const isLocked = trialDaysLeft <= -2
 
@@ -100,8 +104,8 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
               <BookOpen className="w-4 h-4 text-primary" />
             </div>
             <div>
-              <h3 className="text-sm font-medium text-foreground">Проверка понимания</h3>
-              <p className="text-xs text-muted-foreground">Закрепите прочитанное</p>
+              <h3 className="text-sm font-medium text-foreground">{t.checkTitle}</h3>
+              <p className="text-xs text-muted-foreground">{t.checkSubtitle}</p>
             </div>
           </div>
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onClose}>
@@ -129,7 +133,7 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
             ) : isGeneratingQuestion ? (
               <div className="flex items-center gap-2 text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span className="text-sm">Генерирую вопрос...</span>
+                <span className="text-sm">{t.generatingQuestion}</span>
               </div>
             ) : (
               <p className="text-sm font-medium text-foreground leading-relaxed">{question}</p>
@@ -154,10 +158,10 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
                   {isLoading ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                      Проверяю
+                      {t.checkingBtn}
                     </>
                   ) : (
-                    "Проверить"
+                    t.checkBtn
                   )}
                 </Button>
               </div>
@@ -199,7 +203,7 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
               )}
 
               <Button onClick={onComplete} className="w-full" size="sm">
-                Продолжить чтение
+                {t.continueBtn}
               </Button>
             </div>
           )}

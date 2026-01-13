@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server"
 
 export async function POST(request: NextRequest) {
     try {
-        const { content } = await request.json()
+        const { content, aiSettings } = await request.json()
+        const { modelProvider, apiKey, modelName } = aiSettings || {}
 
-        // Temporary solution: prioritize ByteDance Seed model if provided by user
-        const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
-        const TEMP_MODEL = "google/gemini-2.0-flash-exp:free"
+        // Use user's key if provided, else fallback to env
+        const OPENROUTER_API_KEY = (modelProvider === "openrouter" && apiKey) ? apiKey : process.env.OPENROUTER_API_KEY
+        const MODEL = (modelProvider === "openrouter" && modelName) ? modelName : "google/gemini-2.0-flash-exp:free"
 
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST",
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
                 "X-Title": "ActiveReader"
             },
             body: JSON.stringify({
-                model: TEMP_MODEL,
+                model: MODEL,
                 messages: [
                     {
                         role: "system",
