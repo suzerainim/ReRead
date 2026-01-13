@@ -88,26 +88,6 @@ const MemoizedParagraph = React.memo(({
   theme: string,
   isMainPage?: boolean
 }) => {
-  const [isVisible, setIsVisible] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!ref.current) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          // Increased organic delay for a more distinct "drawing" feel
-          const delay = Math.random() * 150 + 50
-          setTimeout(() => setIsVisible(true), delay)
-          observer.unobserve(entry.target)
-        }
-      },
-      { threshold: 0.01, rootMargin: "200px 0px" }
-    )
-    observer.observe(ref.current)
-    return () => observer.disconnect()
-  }, [])
-
   const content = useMemo(() => {
     // 1. Handle Dividers
     if (text === "---" || text === "***") {
@@ -174,8 +154,7 @@ const MemoizedParagraph = React.memo(({
 
   return (
     <div
-      ref={ref}
-      className={`mb-10 text-justify transition-all duration-300 leading-relaxed lazy-render progressive-appear ${isVisible ? 'is-visible' : ''}`}
+      className="mb-10 text-justify leading-relaxed"
       style={{
         textIndent: (isBlock || isPossibleHeader) ? "0" : "2em",
         color: theme === "sepia" ? "#5c4b37" : undefined,
@@ -236,10 +215,132 @@ export function ReadingView({
   const [showRecapModal, setShowRecapModal] = useState(false)
   const [isFlipping, setIsFlipping] = useState(false)
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev' | null>(null)
-  const chapterRefs = useRef<(HTMLDivElement | null)[]>([])
+  // Scroll Sync Ref
   const isSyncingScroll = useRef(false)
 
-  // Load notes and bookmarks from localStorage
+  // --- Virtualization State & Logic ---
+  interface VirtualBlock {
+    id: string
+    chapterIndex: number
+    content: string
+    type: 'title' | 'paragraph' | 'cover'
+    estimatedHeight: number
+  }
+
+  const [virtualBlocks, setVirtualBlocks] = useState<VirtualBlock[]>([])
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const [blockHeights, setBlockHeights] = useState<Record<string, number>>({})
+  const rowCache = useRef<Record<string, number>>({})
+
+  // Create Virtual Blocks from Chapters
+  useEffect(() => {
+    const blocks: VirtualBlock[] = []
+
+    chapters.forEach((chapter, chIdx) => {
+      // 1. Cover/Intro Block for first chapter
+      const isIntro = chIdx === 0 && (chapter.title.toLowerCase().includes("intro") || chIdx === 0)
+
+      if (isIntro && chIdx === 0) {
+        blocks.push({
+          id: `ch-${chIdx}-cover`,
+          chapterIndex: chIdx,
+          content: "",
+          type: 'cover',
+          estimatedHeight: 600
+        })
+      } else {
+        // Normal Chapter Title
+        blocks.push({
+          id: `ch-${chIdx}-title`,
+          chapterIndex: chIdx,
+          content: chapter.title,
+          type: 'title',
+          estimatedHeight: 120
+        })
+      }
+
+      // 2. Content Blocks
+      const paragraphs = chapter.content.split("\n\n")
+      paragraphs.forEach((p, pIdx) => {
+        const text = p.trim()
+        if (!text) return
+
+        // Skip images in intro if needed (logic from original code)
+        const isImage = text.startsWith("IMG:") || text.includes("<img")
+        if (isIntro && isImage && pIdx < 5) return
+
+        blocks.push({
+          id: `ch-${chIdx}-p-${pIdx}`,
+          chapterIndex: chIdx,
+          content: text,
+          type: 'paragraph',
+          estimatedHeight: isImage ? 400 : Math.max(80, Math.ceil(text.length / 2)) // Crude estimate
+        })
+      })
+    })
+
+    setVirtualBlocks(blocks)
+    // Reset heights on book change
+    setBlockHeights({})
+    rowCache.current = {}
+  }, [chapters, bookTitle])
+
+  // Virtualizer Calculation
+  const { virtualItems, totalHeight, activeChapterIndex } = useMemo(() => {
+    let currentY = 0
+    const items = []
+    let activeCh = currentChapterIndex
+
+    // Buffer for smooth scrolling (pixels)
+    const BUFFER = 800
+    const visibleStart = Math.max(0, scrollTop - BUFFER)
+    const visibleEnd = scrollTop + viewportHeight + BUFFER
+
+    for (const block of virtualBlocks) {
+      const height = blockHeights[block.id] || block.estimatedHeight
+
+      // Check if visible
+      if (currentY + height > visibleStart && currentY < visibleEnd) {
+        items.push({
+          ...block,
+          start: currentY,
+          height
+        })
+      }
+
+      // Update active chapter based on the block strictly at the top of the viewport
+      if (currentY <= scrollTop + 100 && currentY + height > scrollTop + 100) {
+        activeCh = block.chapterIndex
+      }
+
+      currentY += height
+    }
+
+    return { virtualItems: items, totalHeight: currentY, activeChapterIndex: activeCh }
+  }, [virtualBlocks, scrollTop, viewportHeight, blockHeights, currentChapterIndex])
+
+  // Sync active chapter from scroll
+  useEffect(() => {
+    if (settings.scrollMode && activeChapterIndex !== currentChapterIndex && !isSyncingScroll.current) {
+      onChapterChange(activeChapterIndex)
+    }
+  }, [activeChapterIndex, currentChapterIndex, onChapterChange, settings.scrollMode])
+
+  // Measure measured blocks
+  const measureBlock = useCallback((id: string, node: HTMLDivElement | null) => {
+    if (node) {
+      const h = node.getBoundingClientRect().height
+      if (rowCache.current[id] !== h) {
+        rowCache.current[id] = h
+        // Debounce state updates to avoid thrashing? 
+        // For "instant" feel, we might want immediate, but batching is safer.
+        // React 18 batches automatically.
+        setBlockHeights(prev => ({ ...prev, [id]: h }))
+      }
+    }
+  }, [])
+
   useEffect(() => {
     if (bookTitle) {
       const savedNotes = localStorage.getItem(`notes-${bookTitle}`)
@@ -636,48 +737,30 @@ export function ReadingView({
     return () => container?.removeEventListener("click", handleContainerClick)
   }, [])
 
-  // Sync scroll on mount or mode change
+  // Sync scroll on mode change (simplified for virtualizer)
   useEffect(() => {
     if (settings.scrollMode && scrollAreaRef.current) {
-      const target = chapterRefs.current[currentChapterIndex];
-      if (target) {
-        isSyncingScroll.current = true;
-        target.scrollIntoView({ block: 'start' });
-        setTimeout(() => { isSyncingScroll.current = false; }, 100);
-      }
+      // We might want to scroll to the active chapter's start position?
+      // For now, let's just let the virtualizer restore position if needed or start at 0
     }
-  }, [settings.scrollMode, currentChapterIndex]);
+  }, [settings.scrollMode]);
 
-  // Ribbon Mode Intersection Observer to track chapter
+  // Viewport Resizer
   useEffect(() => {
-    if (!settings.scrollMode || !scrollAreaRef.current) return
+    if (!scrollAreaRef.current) return
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (isSyncingScroll.current) return;
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const index = Number(entry.target.getAttribute('data-chapter-index'));
-            if (!isNaN(index) && index !== currentChapterIndex) {
-              onChapterChange(index);
-              onPageChange(0);
-            }
-          }
-        });
-      },
-      {
-        root: scrollAreaRef.current,
-        threshold: 0.1,
-        rootMargin: '-20% 0px -70% 0px'
+    // Initial measure
+    setViewportHeight(scrollAreaRef.current.clientHeight)
+
+    const resizeObserver = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        setViewportHeight(entry.contentRect.height)
       }
-    );
+    })
+    resizeObserver.observe(scrollAreaRef.current)
+    return () => resizeObserver.disconnect()
+  }, [])
 
-    chapterRefs.current.forEach((ref) => {
-      if (ref) observer.observe(ref);
-    });
-
-    return () => observer.disconnect();
-  }, [settings.scrollMode, chapters, currentChapterIndex, onChapterChange, onPageChange]);
 
   // Reset scroll when page changes (only in Page Mode)
   useEffect(() => {
@@ -1005,113 +1088,85 @@ export function ReadingView({
         </button>
 
         {/* Scrollable Text Area */}
-        <div ref={scrollAreaRef} className={`flex-1 overflow-y-auto px-6 sm:px-8 lg:px-12 py-2 lg:py-4 custom-scrollbar ${settings.scrollMode ? "scroll-smooth" : ""}`}>
+        <div
+          ref={scrollAreaRef}
+          className={`flex-1 overflow-y-auto px-6 sm:px-8 lg:px-12 py-2 lg:py-4 custom-scrollbar ${settings.scrollMode ? "scroll-smooth" : ""}`}
+          onScroll={(e) => {
+            // Use requestAnimationFrame for performance
+            const target = e.currentTarget
+            requestAnimationFrame(() => {
+              setScrollTop(target.scrollTop)
+            })
+          }}
+        >
           <div className="max-w-500 mx-auto min-h-full">
             {settings.scrollMode ? (
-              // Monolithic Scroll Mode: NO KEY on container to avoid flashes
-              <div key="monolithic-ribbon" className="space-y-12 pb-20">
-                {chapters.map((chapter, idx) => {
-                  const isIntro = idx === 0 && chapter.title.toLowerCase().includes("intro") || idx === 0;
-
-                  return (
-                    <div
-                      key={`chapter-${idx}`}
-                      ref={(el) => { chapterRefs.current[idx] = el as HTMLDivElement }}
-                      data-chapter-index={idx}
-                      className="relative"
-                      style={{
-                        fontSize: `${settings.fontSize}px`,
-                        lineHeight: settings.lineHeight,
-                        fontWeight: settings.fontWeight,
-                        fontFamily: settings.fontFamily === "serif"
-                          ? "Merriweather, serif"
-                          : settings.fontFamily === "sans-serif"
-                            ? "Inter, sans-serif"
-                            : settings.fontFamily,
-                      }}
-                    >
-                      {/* Chapter Title (Internal) */}
-                      {!isIntro && (
-                        <h1
-                          className="font-bold mb-12 leading-tight border-l-4 border-blue-500/30 pl-6"
-                          style={{
-                            fontSize: `${settings.fontSize + 12}px`,
-                            fontWeight: settings.fontWeight + 200 > 900 ? 900 : settings.fontWeight + 200,
-                            color: settings.theme === "sepia" ? "#3d3226" : "#ffffff",
-                          }}
-                        >
-                          {chapter.title}
-                        </h1>
-                      )}
-
-                      {/* Special layout for Intro/Cover page: Description Left, Image Right */}
-                      {isIntro && idx === 0 ? (
-                        <div className="flex flex-col lg:flex-row gap-8 items-start mb-8 min-h-[30vh]">
-                          <div className="flex-1 space-y-4">
-                            <div className="space-y-1">
-                              <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white leading-none">
-                                {bookTitle}
-                              </h1>
-                              <p className="text-lg text-blue-400 font-medium tracking-wide">
-                                {bookAuthor}
-                              </p>
-                            </div>
-                            <div className="text-base opacity-80 leading-relaxed text-justify italic max-w-2xl">
-                              {/* Extract description: skip anything that looks like an image tag or placeholder */}
-                              {chapter.content.split("\n\n")
-                                .filter(p => !p.trim().startsWith("IMG:") && !p.includes("<img") && p.trim().length > 10)
-                                .slice(0, 3)
-                                .join("\n\n")}
-                            </div>
+              // Virtualized Scroll Mode
+              <div
+                key="virtual-ribbon"
+                className="relative w-full"
+                style={{ height: totalHeight }}
+              >
+                {virtualItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="absolute top-0 left-0 w-full"
+                    style={{
+                      transform: `translateY(${item.start}px)`,
+                    }}
+                    ref={(el) => measureBlock(item.id, el as HTMLDivElement)}
+                  >
+                    {item.type === 'cover' && (
+                      <div className="flex flex-col lg:flex-row gap-8 items-start mb-12 min-h-[50vh] max-w-4xl mx-auto pt-10">
+                        <div className="flex-1 space-y-6">
+                          <div className="space-y-2">
+                            <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-none">
+                              {bookTitle}
+                            </h1>
+                            <p className="text-xl text-blue-400 font-medium tracking-wide">
+                              {bookAuthor}
+                            </p>
                           </div>
-                          {bookCover && (
-                            <div className="shrink-0">
-                              <img
-                                src={bookCover}
-                                alt="Cover"
-                                className="w-48 sm:w-64 h-auto rounded-xl shadow-2xl border border-white/10"
-                              />
-                            </div>
-                          )}
+                          <div className="text-lg opacity-80 leading-relaxed text-justify italic">
+                            <p>Приятного чтения.</p>
+                          </div>
                         </div>
-                      ) : null}
+                        {bookCover && (
+                          <div className="shrink-0 mx-auto lg:mx-0">
+                            <img
+                              src={bookCover}
+                              alt="Cover"
+                              className="w-56 sm:w-72 h-auto rounded-xl shadow-2xl border border-white/10"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-                      <article
-                        className="cursor-default selection:bg-blue-500/20 reading-article"
-                        lang={settings.language || "ru"}
+                    {item.type === 'title' && (
+                      <h1
+                        className="font-bold mb-8 mt-12 leading-tight border-l-4 border-blue-500/30 pl-6 cursor-text"
                         style={{
-                          textAlign: "justify",
-                          textJustify: "inter-word",
-                          hyphens: "auto",
-                          WebkitHyphens: "auto",
-                          columnCount: 1,
+                          fontSize: `${settings.fontSize + 12}px`,
+                          fontWeight: settings.fontWeight + 200 > 900 ? 900 : settings.fontWeight + 200,
+                          color: settings.theme === "sepia" ? "#3d3226" : "#ffffff",
+                          fontFamily: settings.fontFamily === "serif" ? "Merriweather, serif" : "Inter, sans-serif"
                         }}
                       >
-                        <div className="space-y-6">
-                          {chapter.content.split("\n\n").map((paragraph, i) => {
-                            // Avoid double illustration: strictly skip first few images in intro
-                            const pTrim = paragraph.trim();
-                            const isImage = pTrim.startsWith("IMG:") || pTrim.includes("<img");
-                            if (isIntro && isImage && i < 5) return null;
+                        {item.content}
+                      </h1>
+                    )}
 
-                            return paragraph.trim() && (
-                              <MemoizedParagraph
-                                key={i}
-                                text={paragraph}
-                                searchQuery={searchQuery}
-                                multiHighlights={queryParts}
-                                theme={settings.theme}
-                              />
-                            )
-                          })}
-                        </div>
-                      </article>
-                      {idx < chapters.length - 1 && (
-                        <div className="mt-24 h-px w-full bg-linear-to-r from-transparent via-white/10 to-transparent" />
-                      )}
-                    </div>
-                  )
-                })}
+                    {item.type === 'paragraph' && (
+                      <MemoizedParagraph
+                        text={item.content}
+                        searchQuery={searchQuery}
+                        multiHighlights={queryParts}
+                        theme={settings.theme}
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
             ) : (
               // Traditional Page Mode: Render only current chapter page
