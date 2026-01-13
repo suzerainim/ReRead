@@ -3,8 +3,9 @@
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { CheckCircle, XCircle, Loader2, BookOpen, X } from "lucide-react"
+import { CheckCircle, XCircle, Loader2, BookOpen, X, WifiOff } from "lucide-react"
 import { Language, translations } from "@/lib/translations"
+import { useOnlineStatus } from "@/hooks/use-online-status"
 
 interface CheckModalProps {
   content: string
@@ -26,6 +27,7 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
   const [question, setQuestion] = useState<string | null>(null)
   const [isGeneratingQuestion, setIsGeneratingQuestion] = useState(true)
   const [aiSettings, setAiSettings] = useState<any>(null)
+  const isOnline = useOnlineStatus()
 
   const currentLang = (aiSettings?.language as Language) || "ru"
   const t = translations[currentLang].ai
@@ -42,9 +44,14 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
       }
     }
     if (!isLocked) {
-      generateQuestion()
+      if (isOnline) {
+        generateQuestion()
+      } else {
+        setIsGeneratingQuestion(false)
+        setQuestion("AI-проверка недоступна в офлайн режиме. Вы можете продолжить чтение.")
+      }
     }
-  }, [isLocked])
+  }, [isLocked, isOnline])
 
   async function generateQuestion() {
     setIsGeneratingQuestion(true)
@@ -135,13 +142,18 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span className="text-sm">{t.generatingQuestion}</span>
               </div>
+            ) : !isOnline ? (
+              <div className="flex flex-col items-center gap-2 text-muted-foreground py-4">
+                <WifiOff className="w-8 h-8 opacity-50" />
+                <p className="text-sm font-medium text-foreground leading-relaxed text-center">{question}</p>
+              </div>
             ) : (
               <p className="text-sm font-medium text-foreground leading-relaxed">{question}</p>
             )}
           </div>
 
           {/* Answer Input */}
-          {!feedback && (
+          {!feedback && isOnline && (
             <>
               <Textarea
                 value={userAnswer}
@@ -166,6 +178,14 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
                 </Button>
               </div>
             </>
+          )}
+
+          {!feedback && !isOnline && (
+            <div className="flex justify-center">
+              <Button onClick={onClose} className="w-full" size="sm">
+                Продолжить чтение
+              </Button>
+            </div>
           )}
 
           {/* Feedback */}

@@ -1,8 +1,9 @@
 import type React from "react"
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Merriweather, Inter } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
+import { OfflineIndicator } from "@/components/offline-indicator"
 
 const merriweather = Merriweather({
   weight: ["300", "400", "700"],
@@ -10,10 +11,26 @@ const merriweather = Merriweather({
 })
 const inter = Inter({ subsets: ["latin", "cyrillic"] })
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+}
+
 export const metadata: Metadata = {
   title: "ActiveReader - Читалка с проверкой понимания",
   description: "Читайте книги эффективнее с AI-проверками понимания",
   generator: "v0.app",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "ActiveReader",
+  },
   icons: {
     icon: [
       {
@@ -43,6 +60,7 @@ export default function RootLayout({
       <body className="font-sans antialiased flex flex-col min-h-screen" suppressHydrationWarning>
         <div className="flex-1">
           {children}
+          <OfflineIndicator />
         </div>
         <footer className="border-t py-2.5 px-4 bg-background/50 backdrop-blur-sm">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[9px] sm:text-[10px]">

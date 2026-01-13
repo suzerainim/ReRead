@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { SupportModal } from "./support-modal"
 import { createClient } from "@/lib/supabase/client"
 import Link from "next/link"
+import { useOnlineStatus } from "@/hooks/use-online-status"
 
 export interface Chapter {
   title: string
@@ -203,37 +204,68 @@ export function Reader() {
   }, [bookId, state.isReading, router])
 
   // Загружаем книгу из библиотеки если есть bookId
+  const isOnline = useOnlineStatus()
+
+  // Загружаем книгу из библиотеки если есть bookId
   useEffect(() => {
     if (bookId) {
       loadBookFromLibrary(bookId)
     }
-  }, [bookId])
+  }, [bookId, isOnline]) // Reload if back online, or try cache if offline
 
   const loadBookFromLibrary = async (id: string) => {
-    const { data: book } = await supabase.from("books").select("*").eq("id", id).single()
+    const cacheKey = `book_cache_${id}`
+    const progressKey = `progress_cache_${id}`
+
+    // Try to load from cache first if offline or to show immediate content
+    const cachedBookStr = localStorage.getItem(cacheKey)
+    if (cachedBookStr) {
+      try {
+        const cachedBook = JSON.parse(cachedBookStr)
+        // If we found a cached book, display it immediately
+        setBookStateFromData(cachedBook)
+        // Also load cached progress
+        const cachedProgress = localStorage.getItem(progressKey)
+        if (cachedProgress) {
+          const progress = JSON.parse(cachedProgress)
+          setState((prev) => ({
+            ...prev,
+            currentChapterIndex: progress.current_chapter,
+            currentPage: progress.current_page,
+          }))
+        }
+        // If offline, stop here (we're good)
+        if (!isOnline) return
+      } catch (e) {
+        console.error("Error loading cached book", e)
+      }
+    }
+
+    if (!isOnline && !cachedBookStr) {
+      // Offline and no cache - nothing we can do, maybe show error state or toast
+      return
+    }
+
+    const { data: book, error } = await supabase.from("books").select("*").eq("id", id).single()
 
     if (book) {
-      const chapters = (book.chapters as { title: string; content: string }[]) || []
-      setState((prev) => ({
-        ...prev,
-        text: book.content,
-        chapters: chapters.map((ch, i) => ({
-          title: ch.title,
-          content: ch.content,
-          startIndex: i,
-          endIndex: i + 1,
-        })),
-        isReading: true,
-        bookTitle: book.title,
-        bookAuthor: book.author,
-        bookCover: book.cover_url,
-        bookId: id,
-      }))
+      // Save to cache
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify(book))
+      } catch (e) {
+        console.error("Cache limit exceeded", e)
+      }
+
+      setBookStateFromData(book)
 
       // Загружаем прогресс
       const { data: progress } = await supabase.from("reading_progress").select("*").eq("book_id", id).single()
 
       if (progress) {
+        try {
+          localStorage.setItem(progressKey, JSON.stringify(progress))
+        } catch (e) { }
+
         setState((prev) => ({
           ...prev,
           currentChapterIndex: progress.current_chapter,
@@ -241,6 +273,25 @@ export function Reader() {
         }))
       }
     }
+  }
+
+  const setBookStateFromData = (book: any) => {
+    const chapters = (book.chapters as { title: string; content: string }[]) || []
+    setState((prev) => ({
+      ...prev,
+      text: book.content,
+      chapters: chapters.map((ch, i) => ({
+        title: ch.title,
+        content: ch.content,
+        startIndex: i,
+        endIndex: i + 1,
+      })),
+      isReading: true,
+      bookTitle: book.title,
+      bookAuthor: book.author,
+      bookCover: book.cover_url,
+      bookId: book.id,
+    }))
   }
 
   const handleTextLoad = useCallback(
@@ -340,7 +391,19 @@ export function Reader() {
   }, [])
 
   const saveProgress = useCallback(async () => {
-    if (!state.bookId || !isAuthenticated) return
+    if (!state.bookId) return
+
+    // Always save progress locally first
+    const progressKey = `progress_cache_${state.bookId}`
+    const progressData = {
+      book_id: state.bookId,
+      current_chapter: state.currentChapterIndex,
+      current_page: state.currentPage,
+      last_read_at: new Date().toISOString(),
+    }
+    localStorage.setItem(progressKey, JSON.stringify(progressData))
+
+    if (!isAuthenticated || !isOnline) return
 
     const {
       data: { user },
@@ -349,12 +412,9 @@ export function Reader() {
 
     await supabase.from("reading_progress").upsert({
       user_id: user.id,
-      book_id: state.bookId,
-      current_chapter: state.currentChapterIndex,
-      current_page: state.currentPage,
-      last_read_at: new Date().toISOString(),
+      ...progressData
     })
-  }, [state.bookId, state.currentChapterIndex, state.currentPage, isAuthenticated])
+  }, [state.bookId, state.currentChapterIndex, state.currentPage, isAuthenticated, isOnline])
 
   useEffect(() => {
     if (state.bookId) {
