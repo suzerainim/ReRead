@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import {
     AreaChart,
     Area,
@@ -8,10 +8,7 @@ import {
     YAxis,
     CartesianGrid,
     Tooltip,
-    ResponsiveContainer,
-    BarChart,
-    Bar,
-    Cell
+    ResponsiveContainer
 } from "recharts"
 import {
     Flame,
@@ -19,7 +16,6 @@ import {
     BookOpen,
     Trophy,
     Zap,
-    Calendar,
     ChevronRight,
     Target
 } from "lucide-react"
@@ -30,17 +26,29 @@ interface StatsDashboardProps {
 }
 
 export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
-    // Mock data for the demonstration of "modern" stats
-    // In a real app, this would come from a 'reading_stats' table
-    const activityData = [
-        { day: "Пн", minutes: 45 },
-        { day: "Вт", minutes: 30 },
-        { day: "Ср", minutes: 65 },
-        { day: "Чт", minutes: 20 },
-        { day: "Пт", minutes: 80 },
-        { day: "Сб", minutes: 120 },
-        { day: "Вс", minutes: 95 },
-    ]
+    const [timeframe, setTimeframe] = useState<"week" | "month">("week")
+
+    // Dynamic data based on timeframe
+    const activityData = useMemo(() => {
+        if (timeframe === "week") {
+            return [
+                { day: "Пн", minutes: 45 },
+                { day: "Вт", minutes: 30 },
+                { day: "Ср", minutes: 65 },
+                { day: "Чт", minutes: 20 },
+                { day: "Пт", minutes: 80 },
+                { day: "Сб", minutes: 120 },
+                { day: "Вс", minutes: 95 },
+            ]
+        } else {
+            return [
+                { day: "1н", minutes: 450 },
+                { day: "2н", minutes: 320 },
+                { day: "3н", minutes: 580 },
+                { day: "4н", minutes: 710 },
+            ]
+        }
+    }, [timeframe])
 
     const totalMinutes = useMemo(() => {
         return books.reduce((acc, b) => acc + (b.reading_progress?.[0]?.total_read_time || 0), 0) / 60
@@ -118,11 +126,21 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
                     <div className="flex items-center justify-between">
                         <div>
                             <h3 className="text-lg font-bold text-white tracking-tight">Активность чтения</h3>
-                            <p className="text-sm text-white/40">Минут за последнюю неделю</p>
+                            <p className="text-sm text-white/40">Минут за выбранный период</p>
                         </div>
                         <div className="flex bg-white/5 p-1 rounded-xl">
-                            <button className="px-3 py-1.5 text-[10px] font-bold uppercase bg-blue-500 text-white rounded-lg">Неделя</button>
-                            <button className="px-3 py-1.5 text-[10px] font-bold uppercase text-white/40 hover:text-white transition-colors">Месяц</button>
+                            <button
+                                onClick={() => setTimeframe("week")}
+                                className={`px-3 py-1.5 text-[10px] font-bold uppercase rounded-lg transition-all ${timeframe === "week" ? "bg-blue-500 text-white shadow-lg" : "text-white/40 hover:text-white"}`}
+                            >
+                                Неделя
+                            </button>
+                            <button
+                                onClick={() => setTimeframe("month")}
+                                className={`px-3 py-1.5 text-[10px] font-bold uppercase rounded-lg transition-all ${timeframe === "month" ? "bg-blue-500 text-white shadow-lg" : "text-white/40 hover:text-white"}`}
+                            >
+                                Месяц
+                            </button>
                         </div>
                     </div>
 
@@ -163,7 +181,7 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
                                     strokeWidth={4}
                                     fillOpacity={1}
                                     fill="url(#colorMin)"
-                                    animationDuration={2000}
+                                    animationDuration={1000}
                                 />
                             </AreaChart>
                         </ResponsiveContainer>
@@ -204,9 +222,12 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
                             </div>
 
                             <div className="pt-4 mt-4 border-t border-white/5">
-                                <button className="w-full py-3 rounded-2xl bg-white/5 hover:bg-white/10 text-white text-xs font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2">
+                                <button
+                                    onClick={() => alert("Функция настройки целей будет доступна в следующем обновлении!")}
+                                    className="w-full py-3 rounded-2xl bg-white/5 hover:bg-white/10 active:scale-95 text-white text-xs font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 border border-white/5 group-hover:border-purple-500/30"
+                                >
                                     Настроить цели
-                                    <ChevronRight className="w-3 h-3 text-white/40" />
+                                    <ChevronRight className="w-3 h-3 text-white/40 group-hover:text-purple-400 transition-colors" />
                                 </button>
                             </div>
                         </div>
@@ -231,7 +252,7 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
 
                     <div className="mt-8 flex items-end gap-3">
                         <span className="text-5xl font-black text-white tracking-tighter">285</span>
-                        <span className="text-sm text-white/40 mb-2 font-medium">слов в минуту</span>
+                        <span className="text-sm text-white/40 mb-2 font-medium"> слов в минуту</span>
                     </div>
                 </div>
 
