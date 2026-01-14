@@ -67,6 +67,22 @@ const getAdaptiveStyles = (fontSize: number, lineHeight: number) => {
   return { lineHeight: finalLineHeight, maxWidth }
 }
 
+/**
+ * Prepares text for TTS by replacing image markers and tags with silent space-fillers
+ * to maintain character indices while preventing the speech engine from reading them.
+ */
+const prepareTextForSpeech = (text: string) => {
+  if (!text) return "";
+  return text.split("\n").map(line => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("IMG:") || trimmed.includes("<img")) {
+      // Replace with a dot for a small pause and spaces to maintain total string length
+      return ".".padEnd(line.length, " ");
+    }
+    return line;
+  }).join("\n");
+}
+
 // Optimized Paragraph component for fast rendering
 const MemoizedParagraph = React.memo(({
   text,
@@ -1026,7 +1042,7 @@ export function ReadingView({
 
       const textToPlay = settings.scrollMode ? currentChapter.content : currentPageContent;
       if (textToPlay) {
-        play(textToPlay, voiceId, handleAutoContinue);
+        play(prepareTextForSpeech(textToPlay), voiceId, handleAutoContinue);
       }
     }
   }, [currentPage, currentChapterIndex, voiceId, settings.scrollMode]);
@@ -1216,10 +1232,10 @@ export function ReadingView({
 
                 if (settings.scrollMode) {
                   isAutoReadingRef.current = !isPlaying;
-                  toggle(currentChapter.content, voiceId, handleAutoContinue)
+                  toggle(prepareTextForSpeech(currentChapter.content), voiceId, handleAutoContinue)
                 } else {
                   isAutoReadingRef.current = !isPlaying;
-                  toggle(currentPageContent, voiceId, handleAutoContinue)
+                  toggle(prepareTextForSpeech(currentPageContent), voiceId, handleAutoContinue)
                 }
               }}
             >
@@ -1247,7 +1263,7 @@ export function ReadingView({
                         setVoiceId(v.id);
                         setShowVoicePicker(false);
                         if (isPlaying) {
-                          play(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent, v.id, undefined, true);
+                          play(prepareTextForSpeech(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent), v.id, undefined, true);
                         }
                       }}
                     >
@@ -1270,7 +1286,7 @@ export function ReadingView({
                         setVoiceId(v.id);
                         setShowVoicePicker(false);
                         if (isPlaying) {
-                          play(settings.scrollMode ? currentChapter.content : currentPageContent, v.id, undefined, true);
+                          play(prepareTextForSpeech(settings.scrollMode ? currentChapter.content : currentPageContent), v.id, undefined, true);
                         }
                       }}
                     >
@@ -1293,7 +1309,7 @@ export function ReadingView({
                       setVoiceId("system-ua-auto");
                       setShowVoicePicker(false);
                       if (isPlaying) {
-                        play(settings.scrollMode ? currentChapter.content : currentPageContent, "system-ua-auto", undefined, true);
+                        play(prepareTextForSpeech(settings.scrollMode ? currentChapter.content : currentPageContent), "system-ua-auto", undefined, true);
                       }
                     }}
                   >
@@ -1314,7 +1330,7 @@ export function ReadingView({
                           setVoiceId(v.id);
                           setShowVoicePicker(false);
                           if (isPlaying) {
-                            play(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent, v.id, undefined, true);
+                            play(prepareTextForSpeech(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent), v.id, undefined, true);
                           }
                         }}
                       >
@@ -1339,7 +1355,7 @@ export function ReadingView({
                           setVoiceId(v.id);
                           setShowVoicePicker(false);
                           if (isPlaying) {
-                            play(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent, v.id, undefined, true);
+                            play(prepareTextForSpeech(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent), v.id, undefined, true);
                           }
                         }}
                       >
