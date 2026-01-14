@@ -58,26 +58,10 @@ export default function RootLayout({
   return (
     <html lang="ru" className="dark" suppressHydrationWarning>
       <body className="font-sans antialiased flex flex-col min-h-screen" suppressHydrationWarning>
-        <div className="flex-1">
+        <div className="flex-1 flex flex-col">
           {children}
           <OfflineIndicator />
         </div>
-        <footer className="border-t py-2.5 px-4 bg-background/50 backdrop-blur-sm">
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[9px] sm:text-[10px]">
-            <div className="flex items-center gap-2 opacity-50">
-              <span className="font-bold tracking-widest uppercase">ActiveReader © {new Date().getFullYear()}</span>
-            </div>
-
-            <div className="flex items-center gap-6 font-semibold uppercase tracking-widest text-muted-foreground/40">
-              <a href="/privacy" className="hover:text-foreground transition-colors">Политика конфиденциальности</a>
-              <a href="/terms" className="hover:text-foreground transition-colors">Условия использования</a>
-            </div>
-
-            <div className="opacity-40 font-medium">
-              Поддержка: <a href="mailto:support@activereader.com" className="hover:text-foreground underline underline-offset-4">support@activereader.com</a>
-            </div>
-          </div>
-        </footer>
         <Analytics />
       </body>
     </html>

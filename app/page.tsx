@@ -26,13 +26,14 @@ export default function AuthPage() {
   const router = useRouter()
   const supabase = createClient()
 
-  // Check if already logged in
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const checkUser = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
       if (session) {
         router.push("/library")
       }
-    })
+    }
+    checkUser()
   }, [router, supabase])
 
   const handleAuth = async (e: React.FormEvent) => {
@@ -291,6 +292,17 @@ export default function AuthPage() {
         <span className="opacity-20">|</span>
         <Link href="/terms" className="hover:text-foreground transition-colors">Условия использования</Link>
       </div>
+
+      <footer className="w-full mt-auto border-t border-border/10 py-6 px-4 bg-muted/5">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[9px] sm:text-[10px]">
+          <div className="flex items-center gap-2 opacity-50">
+            <span className="font-bold tracking-widest uppercase">ActiveReader © {new Date().getFullYear()}</span>
+          </div>
+          <div className="opacity-40 font-medium">
+            Поддержка: <a href="mailto:support@activereader.com" className="hover:text-foreground underline underline-offset-4">support@activereader.com</a>
+          </div>
+        </div>
+      </footer>
     </div>
   )
 }
