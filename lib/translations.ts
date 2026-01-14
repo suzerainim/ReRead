@@ -50,7 +50,8 @@ export const translations = {
             cancel: "Отмена",
             save: "Сохранить",
             copied: "Скопировано",
-            done: "Готово"
+            done: "Готово",
+            download: "Скачать"
         },
         settings: {
             title: "Настройки",
@@ -138,7 +139,8 @@ export const translations = {
             cancel: "Скасувати",
             save: "Зберегти",
             copied: "Скопійовано",
-            done: "Готово"
+            done: "Готово",
+            download: "Завантажити"
         },
         settings: {
             title: "Налаштування",
@@ -226,7 +228,8 @@ export const translations = {
             cancel: "Cancel",
             save: "Save",
             copied: "Copied",
-            done: "Done"
+            done: "Done",
+            download: "Download"
         },
         settings: {
             title: "Settings",

@@ -14,6 +14,14 @@ import { Language, translations } from "@/lib/translations"
 import { NotesPanel } from "./reading/notes-panel"
 import type { Note, Bookmark as BookmarkType } from "./reading/types"
 import { WikiModal, WikiResult } from "./reading/wiki-modal"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
+} from "@/components/ui/dropdown-menu"
 interface ReadingViewProps {
   chapters: Chapter[]
   currentChapterIndex: number
@@ -396,7 +404,7 @@ export function ReadingView({
         chapterOffset = chapter.title.length + 2
       }
 
-      const paragraphs = chapter.content.split("\n\n")
+      const paragraphs = chapter.content.split("\n").filter(p => p.trim())
       paragraphs.forEach((p, pIdx) => {
         const text = p.trim()
         if (!text) {
@@ -931,12 +939,31 @@ export function ReadingView({
   }, [])
 
 
-  // Reset scroll when page changes (only in Page Mode)
+  // Handle scroll position when chapter or page changes
   useEffect(() => {
-    if (scrollAreaRef.current && !settings.scrollMode) {
+    if (!scrollAreaRef.current) return
+
+    if (!settings.scrollMode) {
+      // Page Mode: Always scroll to top on page/chapter change
       scrollAreaRef.current.scrollTop = 0
+    } else {
+      // Scroll Mode: If the currentChapterIndex changed externally (e.g. TOC), scroll to its start
+      if (activeChapterIndex !== currentChapterIndex && !isSyncingScroll.current) {
+        let targetY = 0
+        for (const block of virtualBlocks) {
+          if (block.chapterIndex === currentChapterIndex) break
+          targetY += blockHeights[block.id] || block.estimatedHeight
+        }
+
+        isSyncingScroll.current = true
+        scrollAreaRef.current.scrollTop = targetY
+        setScrollTop(targetY)
+        // Reset syncing ref after a short delay to allow the scroll event to settle
+        const timer = setTimeout(() => { isSyncingScroll.current = false }, 150)
+        return () => clearTimeout(timer)
+      }
     }
-  }, [currentPage, currentChapterIndex, settings.scrollMode])
+  }, [currentPage, currentChapterIndex, settings.scrollMode, virtualBlocks, blockHeights, activeChapterIndex])
 
   // Handle Text Selection
   useEffect(() => {
@@ -1173,181 +1200,146 @@ export function ReadingView({
             <Menu className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </Button>
         </div>
+
         {/* Right Side: Tools & Timer */}
         <div className="flex items-center gap-0.5 sm:gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showNotesPanel ? 'text-purple-400 bg-purple-500/10' : 'text-gray-400 hover:text-white'}`}
-            onClick={() => setShowNotesPanel(!showNotesPanel)}
-            title={t.notes}
-          >
-            <List className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-          </Button>
+          {/* Mobile "More" Menu - Groups secondary actions on small screens */}
+          <div className="flex sm:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-white">
+                  <MoreVertical className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 bg-[#18181b] border-white/10 text-white p-1">
+                <DropdownMenuLabel className="text-[10px] text-white/40 uppercase tracking-widest px-2 py-1.5">{t.materials}</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => setShowNotesPanel(!showNotesPanel)} className="rounded-lg">
+                  <List className="mr-2 h-4 w-4" />
+                  <span>{t.notes}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onShowSupport} className="rounded-lg">
+                  <Heart className="mr-2 h-4 w-4 text-rose-400" />
+                  <span>{t.support}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleGenerateRecap} className="rounded-lg">
+                  <FileText className="mr-2 h-4 w-4 text-amber-400" />
+                  <span>{t.aiRecap}</span>
+                </DropdownMenuItem>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 sm:h-7 sm:w-7 text-rose-400/80 hover:text-rose-400"
-            onClick={onShowSupport}
-            title={t.support}
-          >
-            <Heart className="w-4 h-4 sm:w-3.5 sm:h-3.5 fill-current" />
-          </Button>
+                <DropdownMenuSeparator className="bg-white/5 my-1" />
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showRecapModal ? 'text-amber-400 bg-amber-500/10' : 'text-gray-400 hover:text-white'}`}
-            onClick={handleGenerateRecap}
-            title={t.aiRecap}
-          >
-            <FileText className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-          </Button>
+                {canDownload && (
+                  <DropdownMenuItem onClick={downloadAudio} className="rounded-lg">
+                    <Download className="mr-2 h-4 w-4 text-blue-400" />
+                    <span>{t.download}</span>
+                  </DropdownMenuItem>
+                )}
 
-          <div className="hidden sm:flex items-center gap-2 border-r border-white/10 pr-3 mr-1">
-            <Clock className="w-3 h-3 text-gray-500" />
-            <span className="text-[10px] font-mono text-gray-500">{formatTime(timeRemaining)}</span>
+                <DropdownMenuItem onClick={() => setShowSpeedPicker(!showSpeedPicker)} className="rounded-lg">
+                  <Zap className="mr-2 h-4 w-4 text-amber-500" />
+                  <span>Скорость ({playbackRate}x)</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setTempoMode(tempoMode === 'smooth' ? 'off' : 'smooth')} className="rounded-lg">
+                  <Activity className={`mr-2 h-4 w-4 ${tempoMode === 'smooth' ? 'text-cyan-400' : ''}`} />
+                  <span>Темп {tempoMode === 'smooth' ? 'Smooth' : 'Normal'}</span>
+                </DropdownMenuItem>
+
+                <DropdownMenuSeparator className="bg-white/5 my-1" />
+
+                <DropdownMenuItem onClick={onToggleSettings} className="rounded-lg">
+                  <Settings className="mr-2 h-4 w-4" />
+                  <span>{t.settings}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
-          <div className="relative">
+          {/* Desktop/Tablet Tools - Individually visible on larger screens */}
+          <div className="hidden sm:flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
-              className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${isPlaying ? 'text-green-400 bg-green-500/10' : 'text-gray-400 hover:text-white'}`}
-              onContextMenu={(e) => { e.preventDefault(); setShowVoicePicker(!showVoicePicker); }}
-              title={isPlaying ? "Остановить" : "Озвучить (Правый клик для выбора голоса)"}
-              onClick={() => {
-                const handleAutoContinue = () => {
-                  if (!settings.scrollMode) {
-                    isAutoReadingRef.current = true;
-                    goToNextPage();
-                  } else {
-                    if (currentChapterIndex < chapters.length - 1) {
-                      isAutoReadingRef.current = true;
-                      onChapterChange(currentChapterIndex + 1);
-                    }
-                  }
-                }
-
-                if (settings.scrollMode) {
-                  isAutoReadingRef.current = !isPlaying;
-                  toggle(prepareTextForSpeech(currentChapter.content), voiceId, handleAutoContinue)
-                } else {
-                  isAutoReadingRef.current = !isPlaying;
-                  toggle(prepareTextForSpeech(currentPageContent), voiceId, handleAutoContinue)
-                }
-              }}
+              className={`h-7 w-7 transition-colors ${showNotesPanel ? 'text-purple-400 bg-purple-500/10' : 'text-gray-400 hover:text-white'}`}
+              onClick={() => setShowNotesPanel(!showNotesPanel)}
+              title={t.notes}
             >
-              {isBuffering ? (
-                <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" />
-              ) : isPlaying ? (
-                <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              ) : (
-                <Headphones className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              )}
+              <List className="w-3.5 h-3.5" />
             </Button>
 
-            {showVoicePicker && (
-              <div className="absolute top-10 right-0 w-64 bg-[#1c1c1e] border border-white/10 rounded-xl shadow-3xl p-1 z-120 animate-in zoom-in-95 duration-200">
-                <div className="max-h-75 overflow-y-auto custom-scrollbar">
-                  <div className="px-3 py-2 text-[10px] font-bold text-blue-500 uppercase tracking-widest border-b border-white/5 mb-1 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" />
-                    ElevenLabs (Українська)
-                  </div>
-                  {VOICES.filter(v => v.lang === "uk").map((v: Voice) => (
-                    <button
-                      key={v.id}
-                      className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-blue-500/20 text-blue-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
-                      onClick={() => {
-                        setVoiceId(v.id);
-                        setShowVoicePicker(false);
-                        if (isPlaying) {
-                          play(prepareTextForSpeech(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent), v.id, undefined, true);
-                        }
-                      }}
-                    >
-                      <div className="flex flex-col">
-                        <span>{v.name}</span>
-                        <span className="text-[8px] opacity-40">Premium UA Quality</span>
-                      </div>
-                      {voiceId === v.id && <Check className="w-3 h-3" />}
-                    </button>
-                  ))}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-rose-400/80 hover:text-rose-400"
+              onClick={onShowSupport}
+              title={t.support}
+            >
+              <Heart className="w-3.5 h-3.5 fill-current" />
+            </Button>
 
-                  <div className="px-3 py-2 text-[10px] font-bold text-amber-500 uppercase tracking-widest border-b border-white/5 mt-2 mb-1">
-                    ElevenLabs (International)
-                  </div>
-                  {VOICES.filter(v => v.lang !== "uk").map((v: any) => (
-                    <button
-                      key={v.id}
-                      className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-blue-500/20 text-blue-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
-                      onClick={() => {
-                        setVoiceId(v.id);
-                        setShowVoicePicker(false);
-                        if (isPlaying) {
-                          play(prepareTextForSpeech(settings.scrollMode ? currentChapter.content : currentPageContent), v.id, undefined, true);
-                        }
-                      }}
-                    >
-                      <div className="flex flex-col">
-                        <span>{v.name}</span>
-                        <span className="text-[8px] opacity-40">Premium Quality</span>
-                      </div>
-                      {voiceId === v.id && <Check className="w-3 h-3" />}
-                    </button>
-                  ))}
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-7 w-7 transition-colors ${showRecapModal ? 'text-amber-400 bg-amber-500/10' : 'text-gray-400 hover:text-white'}`}
+              onClick={handleGenerateRecap}
+              title={t.aiRecap}
+            >
+              <FileText className="w-3.5 h-3.5" />
+            </Button>
 
-                  <div className="px-3 py-2 text-[10px] font-bold text-green-500 uppercase tracking-widest border-b border-white/5 mt-2 mb-1 flex items-center gap-1">
-                    <Globe className="w-3 h-3" />
-                    Українська (Безкоштовно)
-                  </div>
-                  {/* Dedicated Free Auto UA option */}
-                  <button
-                    className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === "system-ua-auto" ? "bg-green-500/20 text-green-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
-                    onClick={() => {
-                      setVoiceId("system-ua-auto");
-                      setShowVoicePicker(false);
-                      if (isPlaying) {
-                        play(prepareTextForSpeech(settings.scrollMode ? currentChapter.content : currentPageContent), "system-ua-auto", undefined, true);
+            <div className="hidden md:flex items-center gap-2 border-r border-white/10 pr-3 mr-1">
+              <Clock className="w-3 h-3 text-gray-500" />
+              <span className="text-[10px] font-mono text-gray-500">{formatTime(timeRemaining)}</span>
+            </div>
+          </div>
+
+          {/* Voice/TTS Controls - Visible on all devices because it's a primary feature */}
+          <div className="flex items-center gap-1">
+            <div className="relative">
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${isPlaying ? 'text-green-400 bg-green-500/10' : 'text-gray-400 hover:text-white'}`}
+                onContextMenu={(e) => { e.preventDefault(); setShowVoicePicker(!showVoicePicker); }}
+                title={isPlaying ? "Остановить" : "Озвучить (Правый клик для выбора голоса)"}
+                onClick={() => {
+                  const handleAutoContinue = () => {
+                    if (!settings.scrollMode) {
+                      isAutoReadingRef.current = true;
+                      goToNextPage();
+                    } else {
+                      if (currentChapterIndex < chapters.length - 1) {
+                        isAutoReadingRef.current = true;
+                        onChapterChange(currentChapterIndex + 1);
                       }
-                    }}
-                  >
-                    <div className="flex flex-col">
-                      <span>Авто-Українська</span>
-                      <span className="text-[8px] opacity-40">Системний голос (Free)</span>
+                    }
+                  }
+
+                  if (settings.scrollMode) {
+                    isAutoReadingRef.current = !isPlaying;
+                    toggle(prepareTextForSpeech(currentChapter.content), voiceId, handleAutoContinue)
+                  } else {
+                    isAutoReadingRef.current = !isPlaying;
+                    toggle(prepareTextForSpeech(currentPageContent), voiceId, handleAutoContinue)
+                  }
+                }}
+              >
+                {isBuffering ? (
+                  <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" />
+                ) : isPlaying ? (
+                  <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                ) : (
+                  <Headphones className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                )}
+              </Button>
+
+              {showVoicePicker && (
+                <div className="absolute top-10 right-0 w-64 bg-[#1c1c1e] border border-white/10 rounded-xl shadow-3xl p-1 z-120 animate-in zoom-in-95 duration-200">
+                  <div className="max-h-75 overflow-y-auto custom-scrollbar">
+                    <div className="px-3 py-2 text-[10px] font-bold text-blue-500 uppercase tracking-widest border-b border-white/5 mb-1 flex items-center gap-1">
+                      <Sparkles className="w-3 h-3" />
+                      ElevenLabs (Українська)
                     </div>
-                    {voiceId === "system-ua-auto" && <Check className="w-3 h-3 text-green-400" />}
-                  </button>
-
-                  {availableVoices
-                    ?.filter((v: Voice) => v.lang.toLowerCase().includes("uk"))
-                    .map((v: Voice) => (
-                      <button
-                        key={v.id}
-                        className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-green-500/20 text-green-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
-                        onClick={() => {
-                          setVoiceId(v.id);
-                          setShowVoicePicker(false);
-                          if (isPlaying) {
-                            play(prepareTextForSpeech(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent), v.id, undefined, true);
-                          }
-                        }}
-                      >
-                        <div className="flex flex-col max-w-45">
-                          <span className="truncate">{v.name}</span>
-                          <span className="text-[8px] opacity-40">System Voice (Free)</span>
-                        </div>
-                        {voiceId === v.id && <Check className="w-3 h-3 text-green-400" />}
-                      </button>
-                    ))}
-
-                  <div className="px-3 py-2 text-[10px] font-bold text-white/40 uppercase tracking-widest border-b border-white/5 mt-2 mb-1">
-                    Другие (Локальные / Free)
-                  </div>
-                  {availableVoices
-                    ?.filter((v: Voice) => !v.lang.toLowerCase().includes("uk") && (v.lang.toLowerCase().includes("ru") || v.lang.toLowerCase().includes("en")))
-                    .map((v: Voice) => (
+                    {VOICES.filter(v => v.lang === "uk").map((v: Voice) => (
                       <button
                         key={v.id}
                         className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-blue-500/20 text-blue-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
@@ -1359,86 +1351,131 @@ export function ReadingView({
                           }
                         }}
                       >
-                        <div className="flex flex-col max-w-45">
-                          <span className="truncate">{v.name}</span>
-                          <span className="text-[8px] opacity-40">{v.lang} (Free)</span>
+                        <div className="flex flex-col">
+                          <span>{v.name}</span>
+                          <span className="text-[8px] opacity-40">Premium UA Quality</span>
                         </div>
                         {voiceId === v.id && <Check className="w-3 h-3" />}
                       </button>
                     ))}
+
+                    <div className="px-3 py-2 text-[10px] font-bold text-amber-500 uppercase tracking-widest border-b border-white/5 mt-2 mb-1">
+                      ElevenLabs (International)
+                    </div>
+                    {VOICES.filter(v => v.lang !== "uk").map((v: any) => (
+                      <button
+                        key={v.id}
+                        className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-blue-500/20 text-blue-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                        onClick={() => {
+                          setVoiceId(v.id);
+                          setShowVoicePicker(false);
+                          if (isPlaying) {
+                            play(prepareTextForSpeech(settings.scrollMode ? currentChapter.content : currentPageContent), v.id, undefined, true);
+                          }
+                        }}
+                      >
+                        <div className="flex flex-col">
+                          <span>{v.name}</span>
+                          <span className="text-[8px] opacity-40">Premium Quality</span>
+                        </div>
+                        {voiceId === v.id && <Check className="w-3 h-3" />}
+                      </button>
+                    ))}
+
+                    <div className="px-3 py-2 text-[10px] font-bold text-white/40 uppercase tracking-widest border-b border-white/5 mt-2 mb-1">
+                      Системные (Free)
+                    </div>
+                    {availableVoices?.map((v: Voice) => (
+                      <button
+                        key={v.id}
+                        className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-white/10 text-white" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                        onClick={() => {
+                          setVoiceId(v.id);
+                          setShowVoicePicker(false);
+                          if (isPlaying) {
+                            play(prepareTextForSpeech(settings.scrollMode ? currentChapter.content : currentPageContent), v.id, undefined, true);
+                          }
+                        }}
+                      >
+                        <span className="truncate max-w-37.5">{v.name}</span>
+                        {voiceId === v.id && <Check className="w-3 h-3" />}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+              )}
+            </div>
+
+            {/* Desktop-only secondary tools */}
+            <div className="hidden sm:flex items-center gap-1">
+              {canDownload && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-blue-400 hover:text-blue-300"
+                  onClick={downloadAudio}
+                  title={t.download}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </Button>
+              )}
+
+              <div className="relative">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={`h-7 w-7 transition-colors ${showSpeedPicker ? 'text-amber-500 bg-amber-500/10' : 'text-gray-400 hover:text-white'}`}
+                  onClick={() => setShowSpeedPicker(!showSpeedPicker)}
+                  title="Скорость"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                </Button>
+                {showSpeedPicker && (
+                  <div className="absolute top-9 right-0 w-24 bg-[#1c1c1e] border border-white/10 rounded-xl shadow-3xl p-1 z-120 animate-in zoom-in-95 duration-200">
+                    {[0.8, 1.0, 1.2, 1.5, 2.0].map(speed => (
+                      <button
+                        key={speed}
+                        className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${playbackRate === speed ? "bg-amber-500/20 text-amber-500" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                        onClick={() => { setPlaybackRate(speed); setShowSpeedPicker(false); }}
+                      >
+                        {speed}x
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
+
+              <Button
+                variant="ghost"
+                className={`h-7 px-2 text-[10px] font-mono flex items-center gap-1 ${tempoMode === 'smooth' ? 'text-cyan-400' : 'text-gray-400 hover:text-white'}`}
+                onClick={() => setTempoMode(tempoMode === 'smooth' ? 'off' : 'smooth')}
+                title="Smooth Mode"
+              >
+                <Activity className={`w-3 h-3 ${tempoMode === 'smooth' ? 'animate-pulse' : ''}`} />
+                <span>SMOOTH</span>
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`h-7 w-7 transition-colors ${showSearch ? 'text-blue-500 bg-blue-500/10' : 'text-gray-400 hover:text-white'}`}
+                onClick={() => setShowSearch(!showSearch)}
+                title={t.search}
+              >
+                <Search className="w-3.5 h-3.5" />
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-gray-400 hover:text-white"
+                onClick={onToggleSettings}
+                title={t.settings}
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </Button>
+            </div>
           </div>
-
-          {canDownload && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 sm:h-7 sm:w-7 text-blue-400 hover:text-blue-300 bg-blue-500/5 animate-in fade-in zoom-in duration-300"
-              onClick={downloadAudio}
-              title="Скачать озвучку (.mp3)"
-            >
-              <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            </Button>
-          )}
-
-          <div className="relative z-50">
-            <Button
-              variant="ghost"
-              className="h-8 px-2 sm:h-7 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 bg-white/5 sm:bg-transparent"
-              onClick={(e) => { e.stopPropagation(); setShowSpeedPicker(!showSpeedPicker); }}
-              title="Скорость чтения"
-            >
-              <Zap className={`w-3 h-3 ${playbackRate !== 1.0 ? 'text-amber-400' : ''}`} />
-              <span>{playbackRate}x</span>
-            </Button>
-
-            {showSpeedPicker && (
-              <div className="absolute top-10 right-0 w-24 bg-[#1c1c1e] border border-white/10 rounded-xl shadow-3xl p-1 z-120 animate-in zoom-in-95 duration-200">
-                {[0.8, 1.0, 1.2, 1.5, 2.0].map(speed => (
-                  <button
-                    key={speed}
-                    className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${playbackRate === speed ? "bg-amber-500/20 text-amber-500" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
-                    onClick={() => { setPlaybackRate(speed); setShowSpeedPicker(false); }}
-                  >
-                    {speed}x
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="relative">
-            <Button
-              variant="ghost"
-              className={`h-8 px-2 sm:h-7 text-[10px] font-mono flex items-center gap-1 bg-white/5 sm:bg-transparent ${tempoMode === 'smooth' ? 'text-cyan-400 ring-1 ring-cyan-500/20' : 'text-gray-400 hover:text-white'}`}
-              onClick={(e) => { e.stopPropagation(); setTempoMode(tempoMode === 'smooth' ? 'off' : 'smooth'); }}
-              title="Интеллектуальный темп (SmoothMode)"
-            >
-              <Activity className={`w-3 h-3 ${tempoMode === 'smooth' ? 'animate-pulse' : ''}`} />
-              <span className="hidden sm:inline">{tempoMode === 'smooth' ? 'SMOOTH' : 'TEMPO'}</span>
-            </Button>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${showSearch ? 'text-blue-500 bg-blue-500/10' : 'text-gray-400 hover:text-white'}`}
-            onClick={() => setShowSearch(!showSearch)}
-            title={t.search}
-          >
-            <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 sm:h-7 sm:w-7 text-gray-400 hover:text-white"
-            onClick={onToggleSettings}
-            title={t.settings}
-          >
-            <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-          </Button>
         </div>
       </div>
 

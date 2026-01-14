@@ -104,9 +104,7 @@ async function extractTextFromHTML(element: Element, zip: any, currentDir: strin
       if (tag === "img" || tag === "image") {
         let src = el.getAttribute("src") || el.getAttribute("xlink:href") || el.getAttribute("href")
         if (src) {
-          // Resolve relative path
           const resolvedPath = src.startsWith("/") ? src.slice(1) : (currentDir ? `${currentDir}/${src}` : src)
-          // Clean path (remove ../ etc)
           const cleanPath = resolvedPath.split("/").reduce((acc: string[], part) => {
             if (part === "..") acc.pop()
             else if (part !== ".") acc.push(part)
@@ -120,20 +118,20 @@ async function extractTextFromHTML(element: Element, zip: any, currentDir: strin
             paragraphs.push(`IMG:data:image/${ext};base64,${base64}`)
           }
         }
-      } else if (tag === "p" || tag === "div") {
-        // If it contains an image, we want to walk it to extract the image
-        if (el.querySelector("img, image")) {
-          for (const child of Array.from(el.childNodes)) {
-            await walk(child)
-          }
-        } else {
-          const text = el.textContent?.trim()
-          if (text) paragraphs.push(text)
-        }
       } else if (tag === "br") {
         paragraphs.push("")
+      } else if (["p", "div", "section", "article", "li", "h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
+        // For block elements, always walk children to preserve nesting and images
+        // We'll add a newline after block elements in the join phase or by pushing empty strings
+        for (const child of Array.from(node.childNodes)) {
+          await walk(child)
+        }
+        // Add an empty line to separate blocks if needed
+        if (paragraphs.length > 0 && paragraphs[paragraphs.length - 1] !== "") {
+          // paragraphs.push("") // This might add too many gaps, but good for separation
+        }
       } else if (!["script", "style", "nav", "header", "footer"].includes(tag)) {
-        for (const child of Array.from(el.childNodes)) {
+        for (const child of Array.from(node.childNodes)) {
           await walk(child)
         }
       }

@@ -130,6 +130,45 @@ export function Reader() {
     checkAuth()
   }, [supabase])
 
+  // Load settings from localStorage
+  useEffect(() => {
+    const saved = localStorage.getItem("reader_settings")
+    if (saved) {
+      try {
+        setSettings(prev => ({ ...prev, ...JSON.parse(saved) }))
+      } catch (e) {
+        console.error("Failed to parse settings", e)
+      }
+    }
+  }, [])
+
+  // Save settings to localStorage
+  useEffect(() => {
+    localStorage.setItem("reader_settings", JSON.stringify(settings))
+  }, [settings])
+
+  // Save progress to Supabase
+  useEffect(() => {
+    if (!bookId || !state.isReading) return
+
+    const timer = setTimeout(async () => {
+      try {
+        await supabase
+          .from("books")
+          .update({
+            last_chapter: state.currentChapterIndex,
+            last_page: state.currentPage,
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", bookId)
+      } catch (err) {
+        console.error("Failed to save progress:", err)
+      }
+    }, 2000)
+
+    return () => clearTimeout(timer)
+  }, [bookId, state.currentChapterIndex, state.currentPage, state.isReading, supabase])
+
   useEffect(() => {
     const loadBook = async () => {
       if (!bookId) return
@@ -189,9 +228,9 @@ export function Reader() {
 
   return (
     <div className={`min-h-screen flex flex-col transition-colors duration-500 ${settings.theme === "dark" ? "bg-[#0a0a0b] text-zinc-100" :
-        settings.theme === "sepia" ? "bg-[#f4ecd8] text-[#5c4b37]" :
-          settings.theme === "night-plus" ? "bg-[#050505] text-[#888888]" :
-            "bg-white text-zinc-900"
+      settings.theme === "sepia" ? "bg-[#f4ecd8] text-[#5c4b37]" :
+        settings.theme === "night-plus" ? "bg-[#050505] text-[#888888]" :
+          "bg-white text-zinc-900"
       }`}>
       {/* Header */}
       {!state.isReading && (
