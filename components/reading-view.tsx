@@ -4,35 +4,16 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import type { Chapter, ReaderSettings } from "./reader"
 import { Button } from "@/components/ui/button"
 import {
-  Menu,
-  Check,
-  Heart,
-  Copy,
-  Plus,
-  Trash2,
-  ArrowLeft,
-  ArrowRight,
-  List,
-  Pause,
-  Play,
-  MoreVertical,
-  Search,
-  Settings,
-  Clock,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  ChevronDown,
-  Bookmark,
-  X,
-  Type,
-  AlignJustify,
-  FileText,
-  Sparkles,
-  Book
+  Menu, Check, Heart, Copy, Plus, Trash2, ArrowLeft, ArrowRight, List, Pause, Play,
+  MoreVertical, Search, Settings, Clock, ChevronRight, ChevronLeft, ChevronUp, ChevronDown,
+  Bookmark, X, Volume2, Headphones, Download, Loader2, Sparkles, Zap, Globe, Type,
+  Activity, FileText, AlignJustify, Book
 } from "lucide-react"
+import { useTTS } from "@/hooks/use-tts"
 import { Language, translations } from "@/lib/translations"
-
+import { NotesPanel } from "./reading/notes-panel"
+import type { Note, Bookmark as BookmarkType } from "./reading/types"
+import { WikiModal, WikiResult } from "./reading/wiki-modal"
 interface ReadingViewProps {
   chapters: Chapter[]
   currentChapterIndex: number
@@ -52,27 +33,22 @@ interface ReadingViewProps {
   trialDaysLeft: number
 }
 
-interface WikiResult {
-  title: string
-  classic?: string
-  modern?: string
-  url: string
-  image?: string
+interface Voice {
+  id: string;
+  name: string;
+  lang: string;
+  category?: string;
 }
 
-interface Note {
-  id: string
-  chapterIndex: number
-  pageIndex: number
-  text: string
-  description: string
-  createdAt: number
+interface SearchResult {
+  chapterIndex: number;
+  pageIndex: number;
+  text: string;
 }
 
-interface Bookmark {
-  chapterIndex: number
-  pageIndex: number
-}
+
+
+
 
 // Adaptive Styles Helper for Night+ XL
 const getAdaptiveStyles = (fontSize: number, lineHeight: number) => {
@@ -97,21 +73,36 @@ const MemoizedParagraph = React.memo(({
   searchQuery,
   multiHighlights = [],
   theme,
-  isMainPage
+  isMainPage,
+  isActive,
+  charIndex = -1,
+  tempoMode = 'off'
 }: {
   text: string,
   searchQuery: string,
   multiHighlights?: string[],
   theme: string,
-  isMainPage?: boolean
+  isMainPage?: boolean,
+  isActive?: boolean,
+  charIndex?: number,
+  tempoMode?: string
 }) => {
+  // Pre-split words to avoid expensive splitting on every charIndex update (60fps)
+  const wordsWithOffsets = useMemo(() => {
+    const words = text.split(/(\s+)/);
+    let currentPos = 0;
+    return words.map(word => {
+      const start = currentPos;
+      currentPos += word.length;
+      return { word, start, end: currentPos };
+    });
+  }, [text]);
+
   const content = useMemo(() => {
-    // 1. Handle Dividers
     if (text === "---" || text === "***") {
       return <hr className="my-12 border-t border-white/10 w-1/3 mx-auto" />
     }
 
-    // 2. Handle Images
     if (text.startsWith("IMG:") || text.includes("<img")) {
       const srcMatch = text.match(/src="([^"]+)"/) || [null, text.replace("IMG:", "").trim()]
       const src = srcMatch[1]
@@ -124,7 +115,6 @@ const MemoizedParagraph = React.memo(({
               className="block h-auto max-w-full object-contain max-h-[65vh] transition-transform duration-700 group-hover:scale-[1.01]"
               loading="lazy"
             />
-            <div className="absolute inset-0 ring-1 ring-inset ring-white/10 rounded-2xl pointer-events-none" />
           </div>
         </figure>
       )
@@ -133,53 +123,128 @@ const MemoizedParagraph = React.memo(({
     const highlights = [...multiHighlights]
     if (searchQuery.trim()) highlights.push(searchQuery.trim())
 
-    if (highlights.length === 0) return text
+    if (highlights.length === 0) {
+      if (!isActive || charIndex === -1) return text;
 
-    // Sort by length descending to match longer phrases first
+      return wordsWithOffsets.map((item, i) => {
+        const isCurrentWord = charIndex >= item.start && charIndex < item.end
+        if (item.word.trim() === "") return item.word
+
+        return (
+          <span
+            key={i}
+            className={`relative inline transition-all duration-150 ${isCurrentWord ? 'text-blue-400 font-bold' : ''}`}
+          >
+            {item.word}
+            {isCurrentWord && (
+              <span className={`absolute -bottom-0.5 left-0 right-0 h-[2.5px] rounded-full animate-in fade-in zoom-in-75 duration-200 ${tempoMode === 'smooth'
+                ? 'bg-cyan-400 shadow-[0_0_12px_#22d3ee,0_0_24px_#22d3ee] animate-pulse'
+                : 'bg-blue-500 shadow-[0_0_10px_#3b82f6,0_0_20px_#3b82f6]'
+                }`} />
+            )}
+          </span>
+        )
+      })
+    }
+
     const sorted = highlights.filter(h => h.length > 0).sort((a, b) => b.length - a.length)
-    if (sorted.length === 0) return text
+    if (sorted.length === 0) {
+      if (!isActive) return text;
+      return wordsWithOffsets.map((item, i) => {
+        const isCurrentWord = charIndex >= item.start && charIndex < item.end
+        if (item.word.trim() === "") return item.word
+        return (
+          <span key={i} className={`relative inline transition-all duration-150 ${isCurrentWord ? 'text-blue-400 font-bold' : ''}`}>
+            {item.word}
+            {isCurrentWord && (
+              <span className={`absolute -bottom-0.5 left-0 right-0 h-[2.5px] rounded-full animate-in fade-in zoom-in-75 duration-200 ${tempoMode === 'smooth'
+                ? 'bg-cyan-400 shadow-[0_0_12px_#22d3ee,0_0_24px_#22d3ee] animate-pulse'
+                : 'bg-blue-500 shadow-[0_0_10px_#3b82f6,0_0_20px_#3b82f6]'
+                }`} />
+            )}
+          </span>
+        )
+      })
+    }
 
     const pattern = `(${sorted.map(h => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`
     const regex = new RegExp(pattern, 'gi')
-
     const parts = text.split(regex)
+
+    let partOffset = 0
     return parts.map((part, index) => {
+      const start = partOffset
+      partOffset += part.length
       const lowerPart = part.toLowerCase()
       const isSearchMatch = searchQuery.trim() && lowerPart === searchQuery.trim().toLowerCase()
       const isMultiMatch = multiHighlights.some(h => lowerPart === h.toLowerCase())
+      const isCurrentPart = isActive && charIndex >= start && charIndex < partOffset
 
       if (isSearchMatch || isMultiMatch) {
         return (
           <mark
             key={index}
-            className={`p-0 rounded-sm ring-1 transition-all ${isSearchMatch
+            className={`relative p-0 rounded-sm ring-1 transition-all ${isSearchMatch
               ? "bg-blue-500/40 text-white ring-blue-500/20"
               : "bg-purple-500/30 text-purple-200 ring-purple-500/20"
               }`}
           >
             {part}
+            {isCurrentPart && (
+              <span className="absolute -bottom-px left-0 right-0 h-1 bg-white/60 rounded-full shadow-[0_0_10px_white]" />
+            )}
           </mark>
         )
       }
-      return part
+
+      if (isCurrentPart) {
+        // Active part but not a highlight - split into words to find exact position
+        const words = part.split(/(\s+)/)
+        let innerPos = start
+        return words.map((word, j) => {
+          const wStart = innerPos
+          innerPos += word.length
+          const isWord = charIndex >= wStart && charIndex < innerPos
+          if (word.trim() === "") return word
+          return (
+            <span key={`${index}-${j}`} className={`relative inline transition-all duration-150 ${isWord ? 'text-blue-400 font-bold' : ''}`}>
+              {word}
+              {isWord && (
+                <span className={`absolute -bottom-0.5 left-0 right-0 h-[2.5px] rounded-full animate-in fade-in zoom-in-75 duration-200 ${tempoMode === 'smooth'
+                  ? 'bg-cyan-400 shadow-[0_0_12px_#22d3ee,0_0_24px_#22d3ee] animate-pulse'
+                  : 'bg-blue-500 shadow-[0_0_10px_#3b82f6,0_0_20px_#3b82f6]'
+                  }`} />
+              )}
+            </span>
+          )
+        })
+      }
+
     })
-  }, [text, searchQuery, multiHighlights])
+  }, [text, searchQuery, multiHighlights, isActive, charIndex, wordsWithOffsets, tempoMode])
 
   const isBlock = text === "---" || text === "***" || text.startsWith("IMG:") || text.includes("<img")
-  // Don't indent very short lines (likely headers) or lines that look like "Observation X"
   const isPossibleHeader = text.length < 50 || text.startsWith("Наблюдение") || text.includes("Глава")
 
   return (
     <div
-      className="mb-10 text-justify leading-relaxed"
       style={{
         textIndent: (isBlock || isPossibleHeader) ? "0" : "2em",
-        color: theme === "sepia" ? "#5c4b37" : theme === "night-plus" ? "#D0D0D0" : undefined,
-        hyphens: "auto",
-        WebkitHyphens: "auto",
+        color: isActive ? undefined : (theme === "sepia" ? "#5c4b37" : "#888"),
+        fontFamily: "inherit",
+        backgroundColor: isActive
+          ? (tempoMode === 'smooth' ? "rgba(34,211,238,0.06)" : "rgba(59,130,246,0.05)")
+          : "transparent",
+        borderRadius: "8px",
+        padding: isActive ? "4px 8px" : "0",
+        margin: "0 0 32px 0",
+        borderLeft: (isActive && tempoMode === 'smooth') ? "2px solid #22d3ee" : "none",
+        transition: "all 0.4s ease"
       }}
     >
-      {content}
+      <div className="relative">
+        {content}
+      </div>
     </div>
   )
 })
@@ -205,13 +270,48 @@ export function ReadingView({
   trialDaysLeft,
 }: ReadingViewProps) {
   const t = translations[settings.language || "ru"].reader
+  const {
+    isPlaying,
+    isBuffering,
+    toggle,
+    stop,
+    play,
+    currentCharIndex,
+    availableVoices,
+    downloadAudio,
+    canDownload,
+    playbackRate,
+    setPlaybackRate,
+    tempoMode,
+    setTempoMode
+  } = useTTS()
+  const [voiceId, setVoiceId] = useState("21m00Tcm4TlvDq8ikWAM")
+  const [showVoicePicker, setShowVoicePicker] = useState(false)
+  const [showSpeedPicker, setShowSpeedPicker] = useState(false)
+  const [showTempoPicker, setShowTempoPicker] = useState(false)
+  const isAutoReadingRef = useRef(false)
+
+  const VOICES = [
+    // Premium Ukrainian
+    { name: "Volodymyr (UA Man)", id: "pwfUObaNG29PitX1ZmwL", lang: "uk" },
+    { name: "Mariya (UA Women)", id: "2OXYbN1uGomXXJtv9Dq6", lang: "uk" },
+    { name: "Kate (UA Women)", id: "FqTvupDLWXjo91Dte1vR", lang: "uk" },
+    { name: "Andriy (UA Man)", id: "hWHihsTve3RbzG4PHDBQ", lang: "uk" },
+    { name: "Ostap (UA Man)", id: "69zpxuRbhS2AbD1ay0Bn", lang: "uk" },
+    { name: "Olena (UA Women)", id: "jBpfSssL4P9pUvC9P6sU", lang: "uk" },
+    // Premium International
+    { name: "Rachel (Women)", id: "21m00Tcm4TlvDq8ikWAM", lang: "en" },
+    { name: "Adam (Man)", id: "pNInz6ovClq8no9PByAy", lang: "en" },
+    { name: "Bella (Women)", id: "EXAVITQu4vr4xnSDxMaL", lang: "en" },
+    { name: "Antoni (Man)", id: "ERXw7H8tV0OP7v9rjS9F", lang: "en" },
+    { name: "Clyde (Hard)", id: "2Eiw79fBfAh2fS5n4t31", lang: "en" },
+  ]
   const [timeRemaining, setTimeRemaining] = useState(intervalMinutes * 60)
   const [isPaused, setIsPaused] = useState(false)
   const [showControls, setShowControls] = useState(true)
   const [selectedText, setSelectedText] = useState("")
   const [selectionBox, setSelectionBox] = useState<{ top: number; left: number } | null>(null)
   const [wikiData, setWikiData] = useState<WikiResult | null>(null)
-  const [activeWikiTab, setActiveWikiTab] = useState<'classic' | 'modern'>('classic')
   const [isWikiLoading, setIsWikiLoading] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
@@ -223,7 +323,7 @@ export function ReadingView({
   const [isFeatureLocked, setIsFeatureLocked] = useState(false)
 
   const [notes, setNotes] = useState<Note[]>([])
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
+  const [bookmarks, setBookmarks] = useState<BookmarkType[]>([])
   const [isAddingNote, setIsAddingNote] = useState(false)
   const [noteDescription, setNoteDescription] = useState("")
   const [showNotesPanel, setShowNotesPanel] = useState(false)
@@ -241,6 +341,7 @@ export function ReadingView({
     chapterIndex: number
     content: string
     type: 'title' | 'paragraph' | 'cover'
+    offsetInChapter: number
     estimatedHeight: number
   }
 
@@ -255,7 +356,7 @@ export function ReadingView({
     const blocks: VirtualBlock[] = []
 
     chapters.forEach((chapter, chIdx) => {
-      // 1. Cover/Intro Block for first chapter
+      let chapterOffset = 0
       const isIntro = chIdx === 0 && (chapter.title.toLowerCase().includes("intro") || chIdx === 0)
 
       if (isIntro && chIdx === 0) {
@@ -264,39 +365,39 @@ export function ReadingView({
           chapterIndex: chIdx,
           content: "",
           type: 'cover',
+          offsetInChapter: 0,
           estimatedHeight: 600
         })
       } else {
-        // Normal Chapter Title
         blocks.push({
           id: `ch-${chIdx}-title`,
           chapterIndex: chIdx,
           content: chapter.title,
           type: 'title',
+          offsetInChapter: 0,
           estimatedHeight: 120
         })
+        chapterOffset = chapter.title.length + 2
       }
 
-      // 2. Content Blocks
       const paragraphs = chapter.content.split("\n\n")
       paragraphs.forEach((p, pIdx) => {
         const text = p.trim()
-        if (!text) return
+        if (!text) {
+          chapterOffset += p.length + 2
+          return
+        }
 
-        // Skip images in intro if needed
         const isImage = text.startsWith("IMG:") || text.includes("<img")
-        if (isIntro && isImage && pIdx < 5) return
 
-        // Better estimation based on font size and adaptive layout
         let estimatedH = 100
         if (isImage) {
           estimatedH = 400
         } else {
-          // Adapt chars per line based on settings (XL mode narrows width)
           const charsPerLine = settings.fontSize > 30 ? 45 : settings.fontSize > 24 ? 55 : 75
           const lines = Math.ceil(text.length / charsPerLine)
           const lineHeightPx = settings.fontSize * settings.lineHeight
-          estimatedH = Math.max(80, lines * lineHeightPx + 40) // +40 for margins
+          estimatedH = Math.max(80, lines * lineHeightPx + 40)
         }
 
         blocks.push({
@@ -304,8 +405,10 @@ export function ReadingView({
           chapterIndex: chIdx,
           content: text,
           type: 'paragraph',
+          offsetInChapter: chapterOffset,
           estimatedHeight: estimatedH
         })
+        chapterOffset += p.length + 2
       })
     })
 
@@ -886,7 +989,7 @@ export function ReadingView({
     setSelectionBox(null)
 
     setIsWikiLoading(true)
-    setActiveWikiTab('classic') // Reset to first tab
+    // setActiveWikiTab('classic') // State moved to component
     try {
       const res = await fetch(`/api/wiki-lookup?term=${encodeURIComponent(term)}&lang=${settings.language}`)
       const data = await res.json()
@@ -902,6 +1005,44 @@ export function ReadingView({
       setSelectedText("")
     }
   }
+  // Handle auto-reading continuation after page/chapter change
+  useEffect(() => {
+    if (isAutoReadingRef.current) {
+      const handleAutoContinue = () => {
+        if (!settings.scrollMode) {
+          if (currentPage < totalPages - 1 || currentChapterIndex < chapters.length - 1) {
+            goToNextPage();
+          } else {
+            isAutoReadingRef.current = false;
+          }
+        } else {
+          if (currentChapterIndex < chapters.length - 1) {
+            onChapterChange(currentChapterIndex + 1);
+          } else {
+            isAutoReadingRef.current = false;
+          }
+        }
+      }
+
+      const textToPlay = settings.scrollMode ? currentChapter.content : currentPageContent;
+      if (textToPlay) {
+        play(textToPlay, voiceId, handleAutoContinue);
+      }
+    }
+  }, [currentPage, currentChapterIndex, voiceId, settings.scrollMode]);
+
+  // Turn off auto-reading if manually stopped
+  useEffect(() => {
+    if (!isPlaying) {
+      // We only want to stop auto-reading if the user manually stopped it or it's not buffering
+      // If it's buffering, we are still "playing"
+      if (!isBuffering) {
+        // isAutoReadingRef.current = false;
+        // Actually, wait, when a chapter changes, isPlaying becomes false momentarily.
+        // So we don't clear it here blindly.
+      }
+    }
+  }, [isPlaying, isBuffering]);
 
   // Debounce search to prevent UI lag on large books
   useEffect(() => {
@@ -1053,6 +1194,216 @@ export function ReadingView({
             <span className="text-[10px] font-mono text-gray-500">{formatTime(timeRemaining)}</span>
           </div>
 
+          <div className="relative">
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-8 w-8 sm:h-7 sm:w-7 transition-colors ${isPlaying ? 'text-green-400 bg-green-500/10' : 'text-gray-400 hover:text-white'}`}
+              onContextMenu={(e) => { e.preventDefault(); setShowVoicePicker(!showVoicePicker); }}
+              title={isPlaying ? "Остановить" : "Озвучить (Правый клик для выбора голоса)"}
+              onClick={() => {
+                const handleAutoContinue = () => {
+                  if (!settings.scrollMode) {
+                    isAutoReadingRef.current = true;
+                    goToNextPage();
+                  } else {
+                    if (currentChapterIndex < chapters.length - 1) {
+                      isAutoReadingRef.current = true;
+                      onChapterChange(currentChapterIndex + 1);
+                    }
+                  }
+                }
+
+                if (settings.scrollMode) {
+                  isAutoReadingRef.current = !isPlaying;
+                  toggle(currentChapter.content, voiceId, handleAutoContinue)
+                } else {
+                  isAutoReadingRef.current = !isPlaying;
+                  toggle(currentPageContent, voiceId, handleAutoContinue)
+                }
+              }}
+            >
+              {isBuffering ? (
+                <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" />
+              ) : isPlaying ? (
+                <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              ) : (
+                <Headphones className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              )}
+            </Button>
+
+            {showVoicePicker && (
+              <div className="absolute top-10 right-0 w-64 bg-[#1c1c1e] border border-white/10 rounded-xl shadow-3xl p-1 z-120 animate-in zoom-in-95 duration-200">
+                <div className="max-h-75 overflow-y-auto custom-scrollbar">
+                  <div className="px-3 py-2 text-[10px] font-bold text-blue-500 uppercase tracking-widest border-b border-white/5 mb-1 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" />
+                    ElevenLabs (Українська)
+                  </div>
+                  {VOICES.filter(v => v.lang === "uk").map((v: Voice) => (
+                    <button
+                      key={v.id}
+                      className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-blue-500/20 text-blue-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                      onClick={() => {
+                        setVoiceId(v.id);
+                        setShowVoicePicker(false);
+                        if (isPlaying) {
+                          play(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent, v.id, undefined, true);
+                        }
+                      }}
+                    >
+                      <div className="flex flex-col">
+                        <span>{v.name}</span>
+                        <span className="text-[8px] opacity-40">Premium UA Quality</span>
+                      </div>
+                      {voiceId === v.id && <Check className="w-3 h-3" />}
+                    </button>
+                  ))}
+
+                  <div className="px-3 py-2 text-[10px] font-bold text-amber-500 uppercase tracking-widest border-b border-white/5 mt-2 mb-1">
+                    ElevenLabs (International)
+                  </div>
+                  {VOICES.filter(v => v.lang !== "uk").map((v: any) => (
+                    <button
+                      key={v.id}
+                      className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-blue-500/20 text-blue-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                      onClick={() => {
+                        setVoiceId(v.id);
+                        setShowVoicePicker(false);
+                        if (isPlaying) {
+                          play(settings.scrollMode ? currentChapter.content : currentPageContent, v.id, undefined, true);
+                        }
+                      }}
+                    >
+                      <div className="flex flex-col">
+                        <span>{v.name}</span>
+                        <span className="text-[8px] opacity-40">Premium Quality</span>
+                      </div>
+                      {voiceId === v.id && <Check className="w-3 h-3" />}
+                    </button>
+                  ))}
+
+                  <div className="px-3 py-2 text-[10px] font-bold text-green-500 uppercase tracking-widest border-b border-white/5 mt-2 mb-1 flex items-center gap-1">
+                    <Globe className="w-3 h-3" />
+                    Українська (Безкоштовно)
+                  </div>
+                  {/* Dedicated Free Auto UA option */}
+                  <button
+                    className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === "system-ua-auto" ? "bg-green-500/20 text-green-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                    onClick={() => {
+                      setVoiceId("system-ua-auto");
+                      setShowVoicePicker(false);
+                      if (isPlaying) {
+                        play(settings.scrollMode ? currentChapter.content : currentPageContent, "system-ua-auto", undefined, true);
+                      }
+                    }}
+                  >
+                    <div className="flex flex-col">
+                      <span>Авто-Українська</span>
+                      <span className="text-[8px] opacity-40">Системний голос (Free)</span>
+                    </div>
+                    {voiceId === "system-ua-auto" && <Check className="w-3 h-3 text-green-400" />}
+                  </button>
+
+                  {availableVoices
+                    ?.filter((v: Voice) => v.lang.toLowerCase().includes("uk"))
+                    .map((v: Voice) => (
+                      <button
+                        key={v.id}
+                        className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-green-500/20 text-green-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                        onClick={() => {
+                          setVoiceId(v.id);
+                          setShowVoicePicker(false);
+                          if (isPlaying) {
+                            play(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent, v.id, undefined, true);
+                          }
+                        }}
+                      >
+                        <div className="flex flex-col max-w-45">
+                          <span className="truncate">{v.name}</span>
+                          <span className="text-[8px] opacity-40">System Voice (Free)</span>
+                        </div>
+                        {voiceId === v.id && <Check className="w-3 h-3 text-green-400" />}
+                      </button>
+                    ))}
+
+                  <div className="px-3 py-2 text-[10px] font-bold text-white/40 uppercase tracking-widest border-b border-white/5 mt-2 mb-1">
+                    Другие (Локальные / Free)
+                  </div>
+                  {availableVoices
+                    ?.filter((v: Voice) => !v.lang.toLowerCase().includes("uk") && (v.lang.toLowerCase().includes("ru") || v.lang.toLowerCase().includes("en")))
+                    .map((v: Voice) => (
+                      <button
+                        key={v.id}
+                        className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors flex items-center justify-between ${voiceId === v.id ? "bg-blue-500/20 text-blue-400" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                        onClick={() => {
+                          setVoiceId(v.id);
+                          setShowVoicePicker(false);
+                          if (isPlaying) {
+                            play(settings.scrollMode ? (currentChapter?.content || "") : currentPageContent, v.id, undefined, true);
+                          }
+                        }}
+                      >
+                        <div className="flex flex-col max-w-45">
+                          <span className="truncate">{v.name}</span>
+                          <span className="text-[8px] opacity-40">{v.lang} (Free)</span>
+                        </div>
+                        {voiceId === v.id && <Check className="w-3 h-3" />}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {canDownload && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 sm:h-7 sm:w-7 text-blue-400 hover:text-blue-300 bg-blue-500/5 animate-in fade-in zoom-in duration-300"
+              onClick={downloadAudio}
+              title="Скачать озвучку (.mp3)"
+            >
+              <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            </Button>
+          )}
+
+          <div className="relative z-50">
+            <Button
+              variant="ghost"
+              className="h-8 px-2 sm:h-7 text-[10px] font-mono text-gray-400 hover:text-white flex items-center gap-1 bg-white/5 sm:bg-transparent"
+              onClick={(e) => { e.stopPropagation(); setShowSpeedPicker(!showSpeedPicker); }}
+              title="Скорость чтения"
+            >
+              <Zap className={`w-3 h-3 ${playbackRate !== 1.0 ? 'text-amber-400' : ''}`} />
+              <span>{playbackRate}x</span>
+            </Button>
+
+            {showSpeedPicker && (
+              <div className="absolute top-10 right-0 w-24 bg-[#1c1c1e] border border-white/10 rounded-xl shadow-3xl p-1 z-120 animate-in zoom-in-95 duration-200">
+                {[0.8, 1.0, 1.2, 1.5, 2.0].map(speed => (
+                  <button
+                    key={speed}
+                    className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${playbackRate === speed ? "bg-amber-500/20 text-amber-500" : "text-white/60 hover:bg-white/5 hover:text-white"}`}
+                    onClick={() => { setPlaybackRate(speed); setShowSpeedPicker(false); }}
+                  >
+                    {speed}x
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="relative">
+            <Button
+              variant="ghost"
+              className={`h-8 px-2 sm:h-7 text-[10px] font-mono flex items-center gap-1 bg-white/5 sm:bg-transparent ${tempoMode === 'smooth' ? 'text-cyan-400 ring-1 ring-cyan-500/20' : 'text-gray-400 hover:text-white'}`}
+              onClick={(e) => { e.stopPropagation(); setTempoMode(tempoMode === 'smooth' ? 'off' : 'smooth'); }}
+              title="Интеллектуальный темп (SmoothMode)"
+            >
+              <Activity className={`w-3 h-3 ${tempoMode === 'smooth' ? 'animate-pulse' : ''}`} />
+              <span className="hidden sm:inline">{tempoMode === 'smooth' ? 'SMOOTH' : 'TEMPO'}</span>
+            </Button>
+          </div>
           <Button
             variant="ghost"
             size="icon"
@@ -1225,6 +1576,9 @@ export function ReadingView({
                           searchQuery={searchQuery}
                           multiHighlights={queryParts}
                           theme={settings.theme}
+                          isActive={!isPlaying || (isPlaying && item.chapterIndex === currentChapterIndex && currentCharIndex >= item.offsetInChapter && currentCharIndex < item.offsetInChapter + item.content.length + 10)}
+                          charIndex={isPlaying && item.chapterIndex === currentChapterIndex ? currentCharIndex - item.offsetInChapter : -1}
+                          tempoMode={tempoMode}
                         />
                       </div>
                     )}
@@ -1295,20 +1649,33 @@ export function ReadingView({
                   }}
                 >
                   <div className="space-y-6">
-                    {currentPageContent.split("\n\n").map((paragraph, i) => {
-                      const isImage = paragraph.startsWith("IMG:") || paragraph.includes("<img");
-                      if (currentChapterIndex === 0 && currentPage === 0 && isImage) return null;
+                    {(() => {
+                      const paragraphs = currentPageContent.split("\n\n")
+                      let offset = 0
+                      return paragraphs.map((paragraph: string, i: number) => {
+                        const isImage = paragraph.startsWith("IMG:") || paragraph.includes("<img")
+                        const pStart = offset
+                        const pEnd = offset + paragraph.length
+                        offset += paragraph.length + 2 // +2 for \n\n
 
-                      return paragraph.trim() && (
-                        <MemoizedParagraph
-                          key={i}
-                          text={paragraph}
-                          searchQuery={searchQuery}
-                          multiHighlights={queryParts}
-                          theme={settings.theme}
-                        />
-                      )
-                    })}
+                        const isActive = isPlaying && currentCharIndex >= pStart && currentCharIndex <= pEnd + 20 // Buffer for end of paragraph
+
+                        if (currentChapterIndex === 0 && currentPage === 0 && isImage) return null
+
+                        return paragraph.trim() && (
+                          <MemoizedParagraph
+                            key={i}
+                            text={paragraph}
+                            searchQuery={searchQuery}
+                            multiHighlights={queryParts}
+                            theme={settings.theme}
+                            isActive={!isPlaying || isActive}
+                            charIndex={isActive ? currentCharIndex - pStart : -1}
+                            tempoMode={tempoMode}
+                          />
+                        )
+                      })
+                    })()}
                   </div>
                 </article>
               </div>
@@ -1493,72 +1860,11 @@ export function ReadingView({
       }
 
       {/* Wiki Modal with Tabs */}
-      {
-        (wikiData || isWikiLoading) && (
-          <div className="fixed inset-0 z-110 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in selection-box-trigger">
-            <div className="bg-[#1c1c1e] border border-white/10 w-full max-w-sm rounded-4xl shadow-3xl overflow-hidden ring-1 ring-white/5">
-              <div className="p-4 border-b border-white/5 flex items-center justify-between bg-white/2">
-                <span className="text-[10px] uppercase font-black text-white/40 ml-4 tracking-[0.2em]">Справка</span>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-white/5" onClick={() => setWikiData(null)}>
-                  <X className="w-4 h-4 text-white/60" />
-                </Button>
-              </div>
-
-              {!isWikiLoading && wikiData && (
-                <div className="flex p-1 bg-white/5 mx-6 mt-6 rounded-xl border border-white/5">
-                  <button
-                    onClick={() => setActiveWikiTab('classic')}
-                    className={`flex-1 py-2 text-[11px] font-bold rounded-lg transition-all ${activeWikiTab === 'classic' ? 'bg-white/10 text-white shadow-lg' : 'text-white/40 hover:text-white/60'}`}
-                  >
-                    КЛАССИКА
-                  </button>
-                  <button
-                    onClick={() => setActiveWikiTab('modern')}
-                    className={`flex-1 py-2 text-[11px] font-bold rounded-lg transition-all ${activeWikiTab === 'modern' ? 'bg-white/10 text-white shadow-lg' : 'text-white/40 hover:text-white/60'}`}
-                  >
-                    СОВРЕМЕННОСТЬ
-                  </button>
-                </div>
-              )}
-
-              <div className="p-8 pt-6">
-                {isWikiLoading ? (
-                  <div className="flex flex-col items-center py-12 gap-4">
-                    <div className="w-8 h-8 border-3 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
-                    <p className="text-xs text-white/40 animate-pulse">Анализ термина...</p>
-                  </div>
-                ) : (
-                  <div className="space-y-6">
-                    {wikiData?.image && (
-                      <div className="relative group w-full aspect-video overflow-hidden rounded-2xl border border-white/5 bg-white/5 animate-in fade-in zoom-in-95 duration-700">
-                        <img
-                          src={wikiData.image}
-                          alt={wikiData.title}
-                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                        />
-                        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black/80 to-transparent" />
-                        <div className="absolute bottom-3 left-4 flex items-center gap-2">
-                          <Sparkles className="w-3 h-3 text-blue-400" />
-                          <span className="text-[9px] font-bold text-white/60 tracking-widest uppercase">Иллюстрация термина</span>
-                        </div>
-                      </div>
-                    )}
-                    <h3 className="text-xl font-black text-white leading-tight">{wikiData?.title}</h3>
-                    <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
-                      <p className="text-[14px] text-white/70 leading-relaxed max-h-64 overflow-y-auto pr-2 custom-scrollbar font-medium">
-                        {activeWikiTab === 'classic' ? wikiData?.classic : wikiData?.modern}
-                      </p>
-                    </div>
-                    <Button asChild className="w-full bg-white/5 hover:bg-white/10 border border-white/10 h-11 rounded-2xl font-bold transition-all hover:scale-[1.02]">
-                      <a href={wikiData?.url} target="_blank" rel="noopener noreferrer">Википедия</a>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )
-      }
+      <WikiModal
+        wikiData={wikiData}
+        isWikiLoading={isWikiLoading}
+        onClose={() => setWikiData(null)}
+      />
 
       {/* Recap Modal */}
       {
@@ -1631,69 +1937,18 @@ export function ReadingView({
       }
 
       {/* Notes Panel Component stays at the end of ReadingView */}
-      {
-        showNotesPanel && (
-          <div className="fixed inset-y-0 right-0 w-80 bg-[#1c1c1e] border-l border-white/10 z-100 shadow-3xl animate-in slide-in-from-right duration-300 flex flex-col">
-            <div className="p-4 border-b border-white/5 flex items-center justify-between shrink-0">
-              <span className="text-xs font-bold text-white/60">{t.materials}</span>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowNotesPanel(false)}>
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-8 no-scrollbar pb-20">
-              {/* Bookmarks Section */}
-              <section>
-                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">{t.bookmarks}</h4>
-                {bookmarks.length === 0 ? (
-                  <p className="text-[11px] text-white/20 italic">{t.noBookmarks}</p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    {bookmarks.map((b, i) => (
-                      <button
-                        key={i}
-                        onClick={() => { onChapterChange(b.chapterIndex); onPageChange(b.pageIndex); }}
-                        className="bg-white/5 p-2.5 rounded-xl text-[10px] text-white/60 hover:bg-white/10 border border-white/5 text-left transition-all group"
-                      >
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <Bookmark className="w-3 h-3 text-red-500 fill-red-500/20" />
-                          <span>Стр. {b.pageIndex + 1}</span>
-                        </div>
-                        <p className="text-[9px] text-white/30 truncate">Глава {b.chapterIndex + 1}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              {/* Notes Section */}
-              <section>
-                <h4 className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-4">{t.notes}</h4>
-                {notes.length === 0 ? (
-                  <p className="text-[11px] text-white/20 italic">{t.noNotes}</p>
-                ) : (
-                  <div className="space-y-4">
-                    {notes.map(note => (
-                      <div key={note.id} className="p-3.5 bg-white/5 rounded-2xl border border-white/5 group relative">
-                        <div className="flex justify-between items-start mb-2">
-                          <p className="text-[9px] text-white/20 uppercase font-bold tracking-tighter">Стр. {note.pageIndex + 1}</p>
-                          <button onClick={() => deleteNote(note.id)} className="opacity-0 group-hover:opacity-100 p-1 text-red-500/50 hover:text-red-500 transition-all">
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                        <p className="text-[11px] text-white/60 italic line-clamp-2 mb-2 border-l-2 border-purple-500/30 pl-2 leading-relaxed">
-                          "{note.text}"
-                        </p>
-                        <p className="text-[13px] text-white/90 font-medium leading-relaxed">{note.description}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-          </div>
-        )
-      }
+      <NotesPanel
+        show={showNotesPanel}
+        onClose={() => setShowNotesPanel(false)}
+        notes={notes}
+        bookmarks={bookmarks}
+        onDeleteNote={deleteNote}
+        onNavigate={(ch, pg) => {
+          onChapterChange(ch)
+          onPageChange(pg)
+        }}
+        language={settings.language}
+      />
     </div>
   )
 }

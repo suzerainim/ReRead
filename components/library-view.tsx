@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { Button } from "@/components/ui/button"
-import { BookOpen, Plus, Search, Trash2, LogOut, Clock, BookMarked, User, Users, ChevronLeft, Loader2, Upload, Play } from "lucide-react"
+import { BookOpen, Plus, Search, Trash2, LogOut, Clock, BookMarked, User, Users, ChevronLeft, Loader2, Upload, Play, BarChart3, Activity } from "lucide-react"
+import { StatsDashboard } from "@/components/dashboard/stats-dashboard"
 import { parseFB2, isFB2File } from "@/lib/fb2-parser"
 import { parseEPUB, isEPUBFile } from "@/lib/epub-parser"
 import { parsePDF, isPDFFile } from "@/lib/pdf-parser"
@@ -35,7 +36,7 @@ interface LibraryViewProps {
 
 export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
   const [books, setBooks] = useState(initialBooks)
-  const [view, setView] = useState<"books" | "authors" | "recent_added" | "recent_opened" | "recent_downloaded">("books")
+  const [view, setView] = useState<"books" | "authors" | "recent_added" | "recent_opened" | "recent_downloaded" | "stats">("books")
   const [selectedAuthor, setSelectedAuthor] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [uploadStatus, setUploadStatus] = useState("")
@@ -276,6 +277,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
           <div className="space-y-1 mb-6">
             <SidebarItem id="recent_added" label="Недавно добавленные" icon={Clock} active={view === "recent_added"} />
             <SidebarItem id="recent_opened" label="Недавно открытые" icon={BookOpen} active={view === "recent_opened"} />
+            <SidebarItem id="stats" label="Статистика" icon={BarChart3} active={view === "stats"} />
             <SidebarItem id="books" label="Все книги" icon={BookMarked} active={view === "books" && !selectedAuthor} />
           </div>
 
@@ -395,19 +397,22 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
           <div className="mb-6 lg:mb-10 animate-in fade-in slide-in-from-top-4 duration-700">
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500/60 mb-2">
               <span className="w-8 h-px bg-blue-500/30" />
-              Моя полка
+              {view === "stats" ? "Аналитика" : "Моя полка"}
             </div>
             <h1 className="text-2xl lg:text-4xl font-bold tracking-tight text-white mb-2">
-              {view === "authors" ? "Ваши авторы" : selectedAuthor ? selectedAuthor :
-                view === "recent_added" ? "Недавно добавленные" :
-                  view === "recent_opened" ? "Вы читали" : "Библиотека"}
+              {view === "stats" ? "Ваш прогресс" :
+                view === "authors" ? "Ваши авторы" : selectedAuthor ? selectedAuthor :
+                  view === "recent_added" ? "Недавно добавленные" :
+                    view === "recent_opened" ? "Вы читали" : "Библиотека"}
             </h1>
             <p className="text-white/40 text-xs lg:text-sm max-w-lg leading-relaxed">
-              {displayedBooks.length} {displayedBooks.length === 1 ? 'книга' : 'книг'} доступно.
+              {view === "stats" ? "Статистика чтения за всё время участия в проекте." : `${displayedBooks.length} ${displayedBooks.length === 1 ? 'книга' : 'книг'} доступно.`}
             </p>
           </div>
 
-          {view === "authors" && !selectedAuthor ? (
+          {view === "stats" ? (
+            <StatsDashboard books={books} onClose={() => setView("books")} />
+          ) : view === "authors" && !selectedAuthor ? (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
               {authors.map((author) => {
                 const count = books.filter((b) => (b.author || "Неизвестный автор") === author).length

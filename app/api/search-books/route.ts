@@ -41,7 +41,8 @@ export async function GET(request: NextRequest) {
           thumbnail: info.imageLinks?.thumbnail,
           source: "Google Books",
           links: {
-            annas: `https://ru.annas-archive.se/search?q=${encodeURIComponent(title + " " + author)}`,
+            annas_li: `https://annas-archive.li/search?q=${encodeURIComponent(title + " " + author)}`,
+            annas_pm: `https://annas-archive.pm/search?q=${encodeURIComponent(title + " " + author)}`,
             libgen: `http://libgen.is/search.php?req=${encodeURIComponent(title + " " + author)}`,
             zlib: `https://z-library.se/s/${encodeURIComponent(title + " " + author)}`
           }
@@ -71,9 +72,10 @@ export async function GET(request: NextRequest) {
             source: "Open Library",
             directDownload, // Поле для прямой загрузки
             links: {
-              annas: `https://ru.annas-archive.se/search?q=${query}`,
-              libgen: `https://libgen.li/index.php?req=${query}`, // Более стабильное зеркало
-              zlib: `https://z-library.sk/s/${query}` // Пытаемся использовать .sk или .se
+              annas_li: `https://annas-archive.li/search?q=${query}`,
+              annas_pm: `https://annas-archive.pm/search?q=${query}`,
+              libgen: `https://libgen.li/index.php?req=${query}`,
+              zlib: `https://z-library.sk/s/${query}`
             }
           });
         }

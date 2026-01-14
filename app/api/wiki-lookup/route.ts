@@ -17,20 +17,28 @@ export async function GET(request: NextRequest) {
         let imageUrl: string | undefined
 
         // Search for title and extract info
-        const wikiSearchResponse = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(term)}&gsrlimit=1&prop=pageimages|info&piprop=thumbnail&pithumbsize=600&inprop=url&format=json&origin=*`)
+        // Search for title and extract info
+        const wikiSearchResponse = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(term)}&gsrlimit=1&prop=extracts|pageimages|info&piprop=thumbnail&pithumbsize=600&inprop=url&exintro=1&explaintext=1&format=json&origin=*`)
         const wikiSearchData = await wikiSearchResponse.json()
+
+        let wikiExtract: string | null = null
 
         if (wikiSearchData?.query?.pages) {
             const pageId = Object.keys(wikiSearchData.query.pages)[0]
             const page = wikiSearchData.query.pages[pageId]
             if (page.fullurl) wikiUrl = page.fullurl
             if (page.thumbnail?.source) imageUrl = page.thumbnail.source
+            if (page.extract) wikiExtract = page.extract
         } else {
             // Fallback to opensearch if generator search fails
             const wikiOpensearchResponse = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(term)}&limit=1&format=json&origin=*`)
             const wikiOpensearchData = await wikiOpensearchResponse.json()
             if (wikiOpensearchData && wikiOpensearchData[3] && wikiOpensearchData[3][0]) {
                 wikiUrl = wikiOpensearchData[3][0]
+                // Opensearch might return description in index 2
+                if (wikiOpensearchData[2] && wikiOpensearchData[2][0]) {
+                    wikiExtract = wikiOpensearchData[2][0]
+                }
             }
         }
 
@@ -135,7 +143,12 @@ export async function GET(request: NextRequest) {
             }
         }
 
-        const interpretations = aiExtract || (fallbacks[targetLang] || fallbacks.ru)
+        const interpretations = aiExtract || {
+            classic: wikiExtract || (fallbacks[targetLang]?.classic || fallbacks.ru.classic),
+            modern: wikiExtract
+                ? (targetLang === "ru" ? "Используется определение из Википедии, так как AI-анализ временно недоступен." : "Using Wikipedia definition as AI analysis is temporarily unavailable.")
+                : (fallbacks[targetLang]?.modern || fallbacks.ru.modern)
+        }
 
         return NextResponse.json({
             title: term.length > 35 ? term.slice(0, 32) + "..." : (term.charAt(0).toUpperCase() + term.slice(1)),

@@ -5,8 +5,8 @@ import { useState, useCallback, useEffect } from "react"
 import { Upload, FileText, Clipboard, BookOpen, Search, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { parseFB2, isFB2File } from "@/lib/fb2-parser"
-import { parseEPUB, isEPUBFile } from "@/lib/epub-parser"
+import { isFB2File } from "@/lib/fb2-parser"
+import { isEPUBFile } from "@/lib/epub-parser"
 import { parsePDF, isPDFFile } from "@/lib/pdf-parser"
 import Link from "next/link"
 
@@ -43,12 +43,31 @@ export function TextUploader({ onTextLoad }: TextUploaderProps) {
       setIsLoading(true)
       setLoadingStatus("Загрузка файла...")
 
+      const runWorker = (type: 'fb2' | 'epub', file: File) => {
+        return new Promise<any>((resolve, reject) => {
+          const worker = new Worker(new URL('./workers/parse-book.worker.ts', import.meta.url))
+          worker.onmessage = (e) => {
+            if (e.data.status === 'success') {
+              resolve(e.data.data)
+            } else {
+              reject(new Error(e.data.error))
+            }
+            worker.terminate()
+          }
+          worker.onerror = (err) => {
+            reject(err)
+            worker.terminate()
+          }
+          worker.postMessage({ type, file })
+        })
+      }
+
       try {
         if (isFB2File(file.name)) {
-          setLoadingStatus("Парсинг FB2...")
-          const content = await file.text()
-          const book = parseFB2(content)
-          const fullText = book.chapters.map((ch) => `${ch.title}\n\n${ch.content}`).join("\n\n")
+          setLoadingStatus("Парсинг FB2 (Worker)...")
+          const book = await runWorker('fb2', file)
+
+          const fullText = book.chapters.map((ch: any) => `${ch.title}\n\n${ch.content}`).join("\n\n")
           onTextLoad(fullText, {
             title: book.title,
             author: book.author,
@@ -56,9 +75,10 @@ export function TextUploader({ onTextLoad }: TextUploaderProps) {
             cover: book.cover,
           })
         } else if (isEPUBFile(file.name)) {
-          setLoadingStatus("Парсинг EPUB...")
-          const book = await parseEPUB(file)
-          const fullText = book.chapters.map((ch) => `${ch.title}\n\n${ch.content}`).join("\n\n")
+          setLoadingStatus("Парсинг EPUB (Worker)...")
+          const book = await runWorker('epub', file)
+
+          const fullText = book.chapters.map((ch: any) => `${ch.title}\n\n${ch.content}`).join("\n\n")
           onTextLoad(fullText, {
             title: book.title,
             author: book.author,
@@ -67,6 +87,7 @@ export function TextUploader({ onTextLoad }: TextUploaderProps) {
           })
         } else if (isPDFFile(file.name)) {
           setLoadingStatus("Парсинг PDF...")
+          // PDF still on main thread for now due to canvas dependency
           const book = await parsePDF(file)
           const fullText = book.chapters.map((ch) => `${ch.title}\n\n${ch.content}`).join("\n\n")
           onTextLoad(fullText, {

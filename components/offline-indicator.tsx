@@ -1,13 +1,19 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { WifiOff } from "lucide-react"
 import { useOnlineStatus } from "@/hooks/use-online-status"
 import { cn } from "@/lib/utils"
 
 export function OfflineIndicator() {
+    const [isMounted, setIsMounted] = useState(false)
     const isOnline = useOnlineStatus()
 
-    if (isOnline) return null
+    useEffect(() => {
+        setIsMounted(true)
+    }, [])
+
+    if (!isMounted || isOnline) return null
 
     return (
         <div className="fixed bottom-4 right-4 z-50 animate-in slide-in-from-bottom-5 fade-in duration-300">

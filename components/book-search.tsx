@@ -19,7 +19,8 @@ interface SearchResult {
   source: string
   directDownload?: string | null
   links: {
-    annas: string
+    annas_li: string
+    annas_pm: string
     libgen: string
     zlib: string
   }
@@ -86,11 +87,11 @@ export function BookSearch() {
       </form>
 
       {/* Info */}
-      <div className="text-sm text-white/40 mb-8 p-4 bg-white/5 rounded-xl border border-white/5">
+      <div className="text-[10px] lg:text-xs text-white/40 mb-8 p-4 bg-white/5 rounded-xl border border-white/5">
         <p className="flex items-center gap-2">
           <ExternalLink className="w-4 h-4 text-blue-400" />
           Агрегатор надежных источников:
-          <span className="text-white/60">Anna's Archive, LibGen, Z-Library.</span>
+          <span className="text-white/60">Anna's Archive (.li, .pm), LibGen, Z-Library.</span>
         </p>
       </div>
 
@@ -147,9 +148,15 @@ export function BookSearch() {
                   </Button>
                 )}
                 <Button asChild variant="outline" size="sm" className="h-9 px-4 rounded-lg bg-blue-500/10 border-blue-500/20 text-blue-400 hover:bg-blue-500/20 transition-all font-medium">
-                  <a href={book.links.annas} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
+                  <a href={book.links.annas_li} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
                     <ExternalLink className="w-3.5 h-3.5" />
-                    Archive
+                    Archive (.li)
+                  </a>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="h-9 px-4 rounded-lg bg-blue-500/10 border-blue-500/20 text-blue-400 hover:bg-blue-500/20 transition-all font-medium">
+                  <a href={book.links.annas_pm} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Archive (.pm)
                   </a>
                 </Button>
                 <Button asChild variant="outline" size="sm" className="h-9 px-4 rounded-lg bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20 transition-all font-medium">
