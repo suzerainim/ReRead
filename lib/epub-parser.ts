@@ -92,16 +92,24 @@ export async function parseEPUB(file: File): Promise<EPUBBook> {
 
 async function extractTextFromHTML(element: Element, zip: any, currentDir: string): Promise<string> {
   const paragraphs: string[] = []
+  let currentParagraph = ""
+
+  const flushParagraph = () => {
+    if (currentParagraph.trim()) {
+      paragraphs.push(currentParagraph.trim())
+      currentParagraph = ""
+    }
+  }
 
   const walk = async (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = node.textContent?.trim()
-      if (text) paragraphs.push(text)
+      currentParagraph += node.textContent || ""
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as Element
       const tag = el.tagName.toLowerCase()
 
       if (tag === "img" || tag === "image") {
+        flushParagraph()
         let src = el.getAttribute("src") || el.getAttribute("xlink:href") || el.getAttribute("href")
         if (src) {
           const resolvedPath = src.startsWith("/") ? src.slice(1) : (currentDir ? `${currentDir}/${src}` : src)
@@ -113,25 +121,22 @@ async function extractTextFromHTML(element: Element, zip: any, currentDir: strin
 
           const imgFile = zip.file(cleanPath)
           if (imgFile) {
-            const base64 = await imgFile.async("base64")
+            const base64 = (await imgFile.async("base64")).replace(/\s/g, "")
             const ext = cleanPath.split(".").pop()?.toLowerCase() || "jpeg"
             paragraphs.push(`IMG:data:image/${ext};base64,${base64}`)
           }
         }
       } else if (tag === "br") {
-        paragraphs.push("")
-      } else if (["p", "div", "section", "article", "li", "h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
-        // For block elements, always walk children to preserve nesting and images
-        // We'll add a newline after block elements in the join phase or by pushing empty strings
-        for (const child of Array.from(node.childNodes)) {
+        flushParagraph()
+      } else if (["p", "div", "section", "article", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "blockquote"].includes(tag)) {
+        flushParagraph()
+        for (const child of Array.from(el.childNodes)) {
           await walk(child)
         }
-        // Add an empty line to separate blocks if needed
-        if (paragraphs.length > 0 && paragraphs[paragraphs.length - 1] !== "") {
-          // paragraphs.push("") // This might add too many gaps, but good for separation
-        }
+        flushParagraph()
       } else if (!["script", "style", "nav", "header", "footer"].includes(tag)) {
-        for (const child of Array.from(node.childNodes)) {
+        // Assume inline or other container - just walk children
+        for (const child of Array.from(el.childNodes)) {
           await walk(child)
         }
       }
@@ -139,7 +144,8 @@ async function extractTextFromHTML(element: Element, zip: any, currentDir: strin
   }
 
   await walk(element)
-  return paragraphs.join("\n")
+  flushParagraph()
+  return paragraphs.join("\n\n")
 }
 
 export function isEPUBFile(filename: string): boolean {

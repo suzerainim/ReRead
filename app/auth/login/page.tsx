@@ -50,7 +50,7 @@ export default function LoginPage() {
           <p className="text-sm text-muted-foreground mt-1">Войдите в свою библиотеку</p>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-4">
+        <form onSubmit={handleLogin} className="space-y-4" suppressHydrationWarning>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input
@@ -60,6 +60,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              suppressHydrationWarning
             />
           </div>
           <div className="space-y-2">
@@ -71,6 +72,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              suppressHydrationWarning
             />
           </div>
 

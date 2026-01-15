@@ -23,9 +23,12 @@ export async function GET(request: NextRequest) {
 
         let wikiExtract: string | null = null
 
+        let wikiTitle = term;
+
         if (wikiSearchData?.query?.pages) {
             const pageId = Object.keys(wikiSearchData.query.pages)[0]
             const page = wikiSearchData.query.pages[pageId]
+            if (page.title) wikiTitle = page.title
             if (page.fullurl) wikiUrl = page.fullurl
             if (page.thumbnail?.source) imageUrl = page.thumbnail.source
             if (page.extract) wikiExtract = page.extract
@@ -33,6 +36,9 @@ export async function GET(request: NextRequest) {
             // Fallback to opensearch if generator search fails
             const wikiOpensearchResponse = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(term)}&limit=1&format=json&origin=*`)
             const wikiOpensearchData = await wikiOpensearchResponse.json()
+            if (wikiOpensearchData && wikiOpensearchData[1] && wikiOpensearchData[1][0]) {
+                wikiTitle = wikiOpensearchData[1][0] // Title is usually at index 1
+            }
             if (wikiOpensearchData && wikiOpensearchData[3] && wikiOpensearchData[3][0]) {
                 wikiUrl = wikiOpensearchData[3][0]
                 // Opensearch might return description in index 2
@@ -146,12 +152,14 @@ export async function GET(request: NextRequest) {
         const interpretations = aiExtract || {
             classic: wikiExtract || (fallbacks[targetLang]?.classic || fallbacks.ru.classic),
             modern: wikiExtract
-                ? (targetLang === "ru" ? "Используется определение из Википедии, так как AI-анализ временно недоступен." : "Using Wikipedia definition as AI analysis is temporarily unavailable.")
+                ? (targetLang === "ru"
+                    ? "🤖 AI-анализ временно недоступен. Вот определение из Википедии:\n\n" + wikiExtract
+                    : "🤖 AI analysis unavailable. Here is the Wikipedia definition:\n\n" + wikiExtract)
                 : (fallbacks[targetLang]?.modern || fallbacks.ru.modern)
         }
 
         return NextResponse.json({
-            title: term.length > 35 ? term.slice(0, 32) + "..." : (term.charAt(0).toUpperCase() + term.slice(1)),
+            title: wikiTitle.length > 35 ? wikiTitle.slice(0, 32) + "..." : (wikiTitle.charAt(0).toUpperCase() + wikiTitle.slice(1)),
             classic: interpretations.classic,
             modern: interpretations.modern,
             url: wikiUrl,

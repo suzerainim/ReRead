@@ -12,10 +12,10 @@ export default async function LibraryPage() {
     redirect("/auth/login")
   }
 
-  // Получаем книги пользователя
+  // Получаем книги пользователя (только необходимые поля для списка)
   const { data: books } = await supabase
     .from("books")
-    .select("*, reading_progress(*)")
+    .select("id, title, author, cover_url, total_pages, created_at, reading_progress(*)")
     .eq("user_id", user.id)
     .order("updated_at", { ascending: false })
 

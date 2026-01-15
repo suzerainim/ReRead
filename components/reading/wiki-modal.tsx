@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { X, Sparkles } from "lucide-react"
+import { X, Sparkles, Bookmark } from "lucide-react"
 
 export interface WikiResult {
     title: string
@@ -16,9 +16,10 @@ interface WikiModalProps {
     wikiData: WikiResult | null
     isWikiLoading: boolean
     onClose: () => void
+    onSaveWord?: (word: string, definition: string) => void
 }
 
-export function WikiModal({ wikiData, isWikiLoading, onClose }: WikiModalProps) {
+export function WikiModal({ wikiData, isWikiLoading, onClose, onSaveWord }: WikiModalProps) {
     const [activeWikiTab, setActiveWikiTab] = useState<'classic' | 'modern'>('classic')
 
     if (!wikiData && !isWikiLoading) return null
@@ -50,7 +51,7 @@ export function WikiModal({ wikiData, isWikiLoading, onClose }: WikiModalProps) 
                     </div>
                 )}
 
-                <div className="p-8 pt-6">
+                <div className="p-4 sm:p-8 pt-6">
                     {isWikiLoading ? (
                         <div className="flex flex-col items-center py-12 gap-4">
                             <div className="w-8 h-8 border-3 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
@@ -78,9 +79,21 @@ export function WikiModal({ wikiData, isWikiLoading, onClose }: WikiModalProps) 
                                     {activeWikiTab === 'classic' ? wikiData?.classic : wikiData?.modern}
                                 </p>
                             </div>
-                            <Button asChild className="w-full bg-white/5 hover:bg-white/10 border border-white/10 h-11 rounded-2xl font-bold transition-all hover:scale-[1.02]">
-                                <a href={wikiData?.url} target="_blank" rel="noopener noreferrer">Википедия</a>
-                            </Button>
+                            <div className="flex gap-2">
+                                <Button asChild className="flex-1 bg-white/5 hover:bg-white/10 border border-white/10 h-11 rounded-2xl font-bold transition-all hover:scale-[1.02]">
+                                    <a href={wikiData?.url} target="_blank" rel="noopener noreferrer">
+                                        <span className="hidden sm:inline">Википедия</span>
+                                        <span className="sm:hidden">Вики</span>
+                                    </a>
+                                </Button>
+                                <Button
+                                    onClick={() => onSaveWord?.(wikiData?.title || "", activeWikiTab === 'classic' ? wikiData?.classic || "" : wikiData?.modern || "")}
+                                    className="px-5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 h-11 rounded-2xl font-bold transition-all hover:scale-[1.02]"
+                                >
+                                    <Bookmark className="w-4 h-4 mr-2" />
+                                    <span>Сохранить</span>
+                                </Button>
+                            </div>
                         </div>
                     )}
                 </div>

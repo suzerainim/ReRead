@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
             }
         }
 
-        console.log("NOWPayments IPN Received:", payload);
+
 
         // Здесь можно обновить статус в базе данных (Supabase)
         // Например, если payment_status === 'finished' или 'confirmed'

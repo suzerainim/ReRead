@@ -7,7 +7,7 @@ import { ReadingView } from "./reading-view"
 import { CheckModal } from "./check-modal"
 import { SettingsPanel } from "./settings-panel"
 import { TableOfContents } from "./table-of-contents"
-import { Book, Settings, Menu, Sun, Moon, Library, Home, Heart } from "lucide-react"
+import { Book, Settings, Sun, Moon, Library } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SupportModal } from "./support-modal"
 import { createClient } from "@/lib/supabase/client"
@@ -33,6 +33,8 @@ export interface ReadingState {
   bookCover?: string
   readContent: string[]
   bookId?: string
+  sessionSeconds: number
+  totalSeconds: number
 }
 
 export interface ReaderSettings {
@@ -63,9 +65,12 @@ export interface ReaderSettings {
   promptStyle: string
   minWordsForSummary: number
   scrollMode: boolean
+  dailyGoalMinutes: number
+  showPerformance: boolean
+  pageTurnAnimation: boolean
 }
 
-export function Reader() {
+export function Reader({ initialBook }: { initialBook?: any }) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const bookId = searchParams.get("book")
@@ -79,6 +84,9 @@ export function Reader() {
     isReading: false,
     intervalMinutes: 5,
     readContent: [],
+    sessionSeconds: 0,
+    totalSeconds: 0,
+    bookId: bookId || undefined
   })
 
   const [settings, setSettings] = useState<ReaderSettings>({
@@ -90,6 +98,7 @@ export function Reader() {
     twoColumns: true,
     fontWeight: 400,
     language: "ru",
+    showPerformance: false,
     hotkeys: {
       nextPage: "ArrowRight",
       prevPage: "ArrowLeft",
@@ -109,6 +118,8 @@ export function Reader() {
     promptStyle: "concise",
     minWordsForSummary: 500,
     scrollMode: false,
+    dailyGoalMinutes: 30,
+    pageTurnAnimation: true,
   })
 
   const [showSettings, setShowSettings] = useState(false)
@@ -118,17 +129,22 @@ export function Reader() {
   const [showSupport, setShowSupport] = useState(false)
   const [trialDaysLeft, setTrialDaysLeft] = useState(30)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [mounted, setMounted] = useState(false)
 
   const isOnline = useOnlineStatus()
   const t = translations[settings.language]
 
   useEffect(() => {
+    setMounted(true)
     const checkAuth = async () => {
       const { data: { session } } = await supabase.auth.getSession()
       setIsAuthenticated(!!session)
     }
     checkAuth()
-  }, [supabase])
+
+    // Prefetch library for fast exit
+    router.prefetch("/library")
+  }, [supabase, router])
 
   // Load settings from localStorage
   useEffect(() => {
@@ -146,6 +162,55 @@ export function Reader() {
   useEffect(() => {
     localStorage.setItem("reader_settings", JSON.stringify(settings))
   }, [settings])
+
+  // Stats tracking and Heartbeat
+  useEffect(() => {
+    if (!state.isReading || showCheck) return
+
+    const startTime = Date.now()
+    const timer = setInterval(() => {
+      setState(prev => ({
+        ...prev,
+        sessionSeconds: prev.sessionSeconds + 1,
+        totalSeconds: prev.totalSeconds + 1
+      }))
+    }, 1000)
+
+    // Save session on unmount or pause
+    return () => {
+      clearInterval(timer)
+      const duration = Math.floor((Date.now() - startTime) / 1000)
+      if (duration > 10 && bookId) { // Only log sessions longer than 10 seconds
+        const session = {
+          bookId,
+          timestamp: new Date().toISOString(),
+          duration,
+          bookTitle: state.bookTitle
+        }
+        const savedSessions = JSON.parse(localStorage.getItem("reading_history") || "[]")
+        savedSessions.push(session)
+        // Keep last 1000 sessions
+        localStorage.setItem("reading_history", JSON.stringify(savedSessions.slice(-1000)))
+      }
+    }
+  }, [state.isReading, showCheck, bookId, state.bookTitle])
+
+  // Load/Save total time per book
+  useEffect(() => {
+    if (!bookId) return
+    const saved = localStorage.getItem(`stats_${bookId}`)
+    if (saved) {
+      try {
+        const { totalSeconds } = JSON.parse(saved)
+        setState(prev => ({ ...prev, totalSeconds: totalSeconds || 0 }))
+      } catch (e) { console.error(e) }
+    }
+  }, [bookId])
+
+  useEffect(() => {
+    if (!bookId || state.totalSeconds === 0) return
+    localStorage.setItem(`stats_${bookId}`, JSON.stringify({ totalSeconds: state.totalSeconds }))
+  }, [bookId, state.totalSeconds])
 
   // Save progress to Supabase
   useEffect(() => {
@@ -173,6 +238,23 @@ export function Reader() {
     const loadBook = async () => {
       if (!bookId) return
 
+      // Use initialBook if it matches the requested ID to avoid extra fetch
+      if (initialBook && initialBook.id === bookId) {
+        setState((prev) => ({
+          ...prev,
+          text: initialBook.content,
+          chapters: parseChapters(initialBook.content),
+          currentChapterIndex: initialBook.last_chapter || 0,
+          currentPage: initialBook.last_page || 0,
+          bookTitle: initialBook.title,
+          bookAuthor: initialBook.author,
+          bookCover: initialBook.cover_url,
+          isReading: true,
+          bookId: initialBook.id
+        }))
+        return
+      }
+
       try {
         const { data, error } = await supabase.from("books").select("*").eq("id", bookId).maybeSingle()
         if (error) throw error
@@ -187,6 +269,7 @@ export function Reader() {
             bookAuthor: data.author,
             bookCover: data.cover_url,
             isReading: true,
+            bookId: data.id
           }))
         }
       } catch (err) {
@@ -195,10 +278,16 @@ export function Reader() {
     }
 
     loadBook()
-  }, [bookId, supabase])
+  }, [bookId, supabase, initialBook])
 
-  const handleTimerTrigger = useCallback(() => {
-    const contentToAnalyze = state.readContent.join("\n\n")
+  const handleTimerTrigger = useCallback((currentPageFallback?: string) => {
+    let contentToAnalyze = state.readContent.join("\n\n")
+
+    // If we haven't read much (e.g. stayed on one page), use current page as fallback
+    if (contentToAnalyze.length < 200 && currentPageFallback) {
+      contentToAnalyze = currentPageFallback
+    }
+
     if (contentToAnalyze.length > 200) {
       setCurrentCheckContent(contentToAnalyze)
       setShowCheck(true)
@@ -227,11 +316,14 @@ export function Reader() {
   }, [])
 
   return (
-    <div className={`min-h-screen flex flex-col transition-colors duration-500 ${settings.theme === "dark" ? "bg-[#0a0a0b] text-zinc-100" :
-      settings.theme === "sepia" ? "bg-[#f4ecd8] text-[#5c4b37]" :
-        settings.theme === "night-plus" ? "bg-[#050505] text-[#888888]" :
-          "bg-white text-zinc-900"
-      }`}>
+    <div
+      suppressHydrationWarning
+      className={`min-h-screen flex flex-col transition-colors duration-500 ${!mounted ? "bg-[#0a0a0b] text-zinc-100" /* Default SSR theme */
+        : settings.theme === "dark" ? "bg-[#0a0a0b] text-zinc-100"
+          : settings.theme === "sepia" ? "bg-[#f4ecd8] text-[#5c4b37]"
+            : settings.theme === "night-plus" ? "bg-[#050505] text-[#888888]"
+              : "bg-white text-zinc-900"
+        }`}>
       {/* Header */}
       {!state.isReading && (
         <header className="h-16 border-b border-white/5 flex items-center justify-between px-6 bg-black/20 backdrop-blur-xl sticky top-0 z-50">
@@ -244,22 +336,26 @@ export function Reader() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-2">
-            {!isOnline && (
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 text-xs font-medium border border-amber-500/20">
-                <div className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                Offline
-              </div>
-            )}
-            {isAuthenticated && (
-              <Button asChild variant="ghost" size="icon" className="h-9 w-9">
-                <Link href="/library">
-                  <Library className="w-4 h-4" />
-                </Link>
-              </Button>
+          <div className="flex items-center gap-2" suppressHydrationWarning>
+            {mounted && (
+              <>
+                {!isOnline && (
+                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 text-xs font-medium border border-amber-500/20">
+                    <div className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    Offline
+                  </div>
+                )}
+                {isAuthenticated && (
+                  <Button asChild variant="ghost" size="icon" className="h-9 w-9">
+                    <Link href="/library">
+                      <Library className="w-4 h-4" />
+                    </Link>
+                  </Button>
+                )}
+              </>
             )}
             <Button variant="ghost" size="icon" className="h-9 w-9" onClick={toggleTheme}>
-              {settings.theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+              {mounted && settings.theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </Button>
             <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setShowSettings(!showSettings)}>
               <Settings className="w-4 h-4" />
@@ -268,16 +364,17 @@ export function Reader() {
         </header>
       )}
 
-      {showSettings && (
-        <SettingsPanel
-          intervalMinutes={state.intervalMinutes}
-          onIntervalChange={handleIntervalChange}
-          settings={settings}
-          onSettingsChange={setSettings}
-          onClose={() => setShowSettings(false)}
-          trialDaysLeft={trialDaysLeft}
-        />
-      )}
+      <SettingsPanel
+        intervalMinutes={state.intervalMinutes}
+        onIntervalChange={handleIntervalChange}
+        settings={settings}
+        onSettingsChange={setSettings}
+        onClose={() => setShowSettings(false)}
+        trialDaysLeft={trialDaysLeft}
+        sessionSeconds={state.sessionSeconds}
+        totalSeconds={state.totalSeconds}
+        isOpen={showSettings}
+      />
 
       <div className="flex-1 overflow-hidden">
         {state.isReading && (
@@ -301,6 +398,9 @@ export function Reader() {
             onClose={() => router.push("/library")}
             onShowSupport={() => setShowSupport(true)}
             trialDaysLeft={trialDaysLeft}
+            sessionSeconds={state.sessionSeconds}
+            totalSeconds={state.totalSeconds}
+            bookId={state.bookId}
           />
         )}
       </div>
@@ -324,66 +424,63 @@ export function Reader() {
 }
 
 function parseChapters(text: string): Chapter[] {
-  const chapterPattern = /^(Глава|Chapter|ГЛАВА|CHAPTER)\s*\d+/im
-  const lines = text.split("\n")
+  if (!text) return []
 
+  // High-performance regex-based parsing
+  const chapterPattern = /^(?:Глава|Chapter|ГЛАВА|CHAPTER)\s*\d+.*$/igm
   const chapters: Chapter[] = []
-  let currentChapterContent: string[] = []
-  let currentTitle = "Начало"
-  let startIndex = 0
-  let charIndex = 0
+  const matches: { title: string, index: number }[] = []
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const isChapterStart = chapterPattern.test(line.trim())
-
-    if (isChapterStart) {
-      if (currentChapterContent.length > 0) {
-        chapters.push({
-          title: currentTitle,
-          content: currentChapterContent.join("\n").trim(),
-          startIndex,
-          endIndex: charIndex - 1
-        })
-      }
-      currentTitle = line.trim()
-      currentChapterContent = []
-      startIndex = charIndex
-    } else {
-      currentChapterContent.push(line)
-    }
-    charIndex += line.length + 1
+  let match: RegExpExecArray | null
+  while ((match = chapterPattern.exec(text)) !== null) {
+    matches.push({ title: match[0].trim(), index: match.index })
   }
 
-  // Final chapter
-  if (currentChapterContent.length > 0) {
-    chapters.push({
-      title: currentTitle,
-      content: currentChapterContent.join("\n").trim(),
-      startIndex,
-      endIndex: charIndex
-    })
-  }
-
-  // If no chapters were found by pattern, split logically
-  if (chapters.length === 0) {
+  if (matches.length === 0) {
+    // Fallback: logical split
     const words = text.split(/\s+/)
     const wordsPerChapter = 2000
-    let wordIdx = 0
-    let chapterNum = 1
-
-    while (wordIdx < words.length) {
-      const chapterWords = words.slice(wordIdx, wordIdx + wordsPerChapter)
-      const content = chapterWords.join(" ")
+    for (let i = 0; i < words.length; i += wordsPerChapter) {
+      const chapterWords = words.slice(i, i + wordsPerChapter)
       chapters.push({
-        title: `Часть ${chapterNum}`,
-        content,
-        startIndex: wordIdx,
-        endIndex: wordIdx + chapterWords.length,
+        title: `Часть ${Math.floor(i / wordsPerChapter) + 1}`,
+        content: chapterWords.join(" "),
+        startIndex: i,
+        endIndex: i + chapterWords.length,
       })
-      wordIdx += wordsPerChapter
-      chapterNum++
     }
+    return chapters
+  }
+
+  // Handle text before first chapter
+  if (matches[0].index > 0) {
+    const content = text.slice(0, matches[0].index).trim()
+    if (content) {
+      chapters.push({
+        title: "Начало",
+        content,
+        startIndex: 0,
+        endIndex: matches[0].index
+      })
+    }
+  }
+
+  for (let i = 0; i < matches.length; i++) {
+    const start = matches[i].index
+    const end = i < matches.length - 1 ? matches[i + 1].index : text.length
+    const fullContent = text.slice(start, end).trim()
+
+    // Title is the first line of the matched block
+    const firstNewLine = fullContent.indexOf('\n')
+    const title = firstNewLine !== -1 ? fullContent.substring(0, firstNewLine).trim() : matches[i].title
+    const content = firstNewLine !== -1 ? fullContent.substring(firstNewLine).trim() : ""
+
+    chapters.push({
+      title,
+      content: content || " ",
+      startIndex: start,
+      endIndex: end
+    })
   }
 
   return chapters

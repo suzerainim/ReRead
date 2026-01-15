@@ -174,9 +174,17 @@
   }
 }
 
-/* Стили для скроллбара в стиле FBReader */
+/* Стили для скроллбара в стиле FBReader - максимально плавный и премиальный */
+.custom-scrollbar {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
+  /* Запас для хедера при прыжках */
+}
+
 .custom-scrollbar::-webkit-scrollbar {
-  width: 5px;
+  width: 4px;
+  /* Тонкий и аккуратный */
+  transition: width 0.3s ease;
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
@@ -185,18 +193,25 @@
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: oklch(0.5 0 0 / 0.1);
-  border-radius: 20px;
-  transition: all 0.3s ease;
+  border-radius: 100px;
+  transition: background 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .custom-scrollbar:hover::-webkit-scrollbar-thumb {
-  background: oklch(0.5 0 0 / 0.25);
+  background: oklch(0.5 0 0 / 0.2);
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: oklch(0.5 0 0 / 0.4);
 }
 
+/* Для Firefox */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: oklch(0.5 0 0 / 0.1) transparent;
+}
+
+/* Общий стиль скроллбара для всего приложения */
 ::-webkit-scrollbar {
   width: 8px;
 }
@@ -214,21 +229,25 @@
   background: oklch(0.4 0 0 / 0.5);
 }
 
-/* Анимация появления страницы: выплывание снизу */
-@keyframes page-turn {
-  0% {
-    transform: translateY(30px);
-    opacity: 0;
-  }
-
-  100% {
-    transform: translateY(0);
-    opacity: 1;
-  }
+/* Анимация перелистывания страницы: премиальный 3D эффект изгиба */
+@keyframes page-flip-next {
+  0% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
+  45% { transform: perspective(2000px) rotateY(-15deg) scale(0.98); filter: brightness(0.8); }
+  100% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
 }
 
-.animate-page-turn {
-  animation: page-turn 0.4s cubic-bezier(0.165, 0.84, 0.44, 1) forwards;
+@keyframes page-flip-prev {
+  0% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
+  45% { transform: perspective(2000px) rotateY(15deg) scale(0.98); filter: brightness(0.8); }
+  100% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
+}
+
+.animate-page-flip-next {
+  animation: page-flip-next 0.5s cubic-bezier(0.2, 0, 0.2, 1) forwards;
+}
+
+.animate-page-flip-prev {
+  animation: page-flip-prev 0.5s cubic-bezier(0.2, 0, 0.2, 1) forwards;
 }
 
 @keyframes float {

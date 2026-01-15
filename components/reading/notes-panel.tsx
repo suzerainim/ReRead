@@ -29,7 +29,7 @@ export function NotesPanel({
     if (!show) return null
 
     return (
-        <div className="fixed inset-y-0 right-0 w-80 bg-[#1c1c1e] border-l border-white/10 z-100 shadow-3xl animate-in slide-in-from-right duration-300 flex flex-col">
+        <div className="fixed inset-y-0 right-0 w-80 bg-[#1c1c1e] border-l border-white/10 z-100 shadow-3xl animate-in slide-in-from-right duration-300 flex flex-col no-book-scroll">
             <div className="p-4 border-b border-white/5 flex items-center justify-between shrink-0">
                 <span className="text-xs font-bold text-white/60">{t.materials}</span>
                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onClose}>

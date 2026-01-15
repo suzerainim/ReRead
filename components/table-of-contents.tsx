@@ -14,7 +14,7 @@ interface TableOfContentsProps {
 
 export function TableOfContents({ chapters, currentChapterIndex, onChapterSelect, onClose }: TableOfContentsProps) {
   return (
-    <div className="w-72 h-full border-r border-border bg-sidebar flex flex-col">
+    <div className="w-72 h-full border-r border-border bg-sidebar flex flex-col no-book-scroll">
       <div className="flex items-center justify-between px-4 py-3 border-b border-sidebar-border">
         <div className="flex items-center gap-2 text-sidebar-foreground">
           <BookOpen className="w-4 h-4" />
@@ -38,10 +38,9 @@ export function TableOfContents({ chapters, currentChapterIndex, onChapterSelect
               onClick={() => onChapterSelect(index)}
               className={`
                 w-full text-left px-3 py-2.5 rounded-md text-sm transition-colors
-                ${
-                  index === currentChapterIndex
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+                ${index === currentChapterIndex
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
                 }
               `}
             >

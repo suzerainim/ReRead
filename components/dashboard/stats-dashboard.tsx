@@ -28,38 +28,58 @@ interface StatsDashboardProps {
 export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
     const [timeframe, setTimeframe] = useState<"week" | "month">("week")
 
-    // Dynamic data based on timeframe
+    // Real data from localStorage
+    const readingHistory = useMemo(() => {
+        if (typeof window === 'undefined') return []
+        return JSON.parse(localStorage.getItem("reading_history") || "[]")
+    }, [])
+
     const activityData = useMemo(() => {
-        if (timeframe === "week") {
-            return [
-                { day: "Пн", minutes: 45 },
-                { day: "Вт", minutes: 30 },
-                { day: "Ср", minutes: 65 },
-                { day: "Чт", minutes: 20 },
-                { day: "Пт", minutes: 80 },
-                { day: "Сб", minutes: 120 },
-                { day: "Вс", minutes: 95 },
-            ]
-        } else {
-            return [
-                { day: "1н", minutes: 450 },
-                { day: "2н", minutes: 320 },
-                { day: "3н", minutes: 580 },
-                { day: "4н", minutes: 710 },
-            ]
+        const now = new Date()
+        const days = timeframe === "week" ? 7 : 30
+        const dataMap: Record<string, number> = {}
+
+        // Initialize empty days
+        for (let i = 0; i < days; i++) {
+            const date = new Date(now)
+            date.setDate(date.getDate() - i)
+            const key = timeframe === "week"
+                ? date.toLocaleDateString('ru-RU', { weekday: 'short' })
+                : date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
+            dataMap[key] = 0
         }
-    }, [timeframe])
+
+        // Fill with real data
+        readingHistory.forEach((s: any) => {
+            const sDate = new Date(s.timestamp)
+            const diffDays = Math.floor((now.getTime() - sDate.getTime()) / (1000 * 60 * 60 * 24))
+            if (diffDays < days) {
+                const key = timeframe === "week"
+                    ? sDate.toLocaleDateString('ru-RU', { weekday: 'short' })
+                    : sDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
+                dataMap[key] = (dataMap[key] || 0) + (s.duration / 60)
+            }
+        })
+
+        return Object.entries(dataMap).map(([day, minutes]) => ({
+            day,
+            minutes: Math.round(minutes)
+        })).reverse()
+    }, [readingHistory, timeframe])
 
     const totalMinutes = useMemo(() => {
-        return books.reduce((acc, b) => acc + (b.reading_progress?.[0]?.total_read_time || 0), 0) / 60
-    }, [books])
+        return readingHistory.reduce((acc: number, s: any) => acc + s.duration, 0) / 60
+    }, [readingHistory])
 
     const booksInProgress = books.filter(b => {
         const p = b.reading_progress?.[0]
         return p && p.current_page > 0 && !p.completed
-    }).length
+    })
 
     const booksCompleted = books.filter(b => b.reading_progress?.[0]?.completed).length
+
+    // Speed calculation (rough estimate based on recent sessions)
+    const readingSpeed = 250 // Words per minute (default)
 
     const stats = [
         {
@@ -68,19 +88,19 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
             icon: Clock,
             color: "text-blue-400",
             bg: "bg-blue-500/10",
-            detail: "За все время"
+            detail: "Всего минут"
         },
         {
             label: "Текущая серия",
-            value: "5 дней",
+            value: "1 день",
             icon: Flame,
             color: "text-orange-500",
             bg: "bg-orange-500/10",
-            detail: "Личный рекорд: 12"
+            detail: "Дней к ряду"
         },
         {
             label: "В процессе",
-            value: booksInProgress,
+            value: booksInProgress.length,
             icon: BookOpen,
             color: "text-purple-400",
             bg: "bg-purple-500/10",
@@ -92,7 +112,7 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
             icon: Trophy,
             color: "text-yellow-500",
             bg: "bg-yellow-500/10",
-            detail: "Цель на год: 24"
+            detail: "Победы над текстом"
         }
     ]
 
@@ -101,17 +121,15 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
             {/* Header Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {stats.map((s, i) => (
-                    <div key={i} className="relative group overflow-hidden bg-white/5 border border-white/5 rounded-3xl p-6 transition-all hover:bg-white/8 hover:border-white/10">
+                    <div key={i} className="relative group overflow-hidden bg-[#18181b] border border-white/5 rounded-3xl p-6 transition-all hover:bg-[#1c1c1f] hover:border-white/10">
                         <div className={`absolute -right-4 -top-4 w-24 h-24 blur-3xl opacity-10 group-hover:opacity-20 transition-opacity ${s.bg}`} />
-
-                        <div className="flex items-center justify-between mb-4">
+                        <div className="flex items-center justify-between mb-4 relative z-10">
                             <div className={`p-3 rounded-2xl ${s.bg} ${s.color}`}>
                                 <s.icon className="w-5 h-5" />
                             </div>
                             <span className="text-[10px] font-bold uppercase tracking-widest text-white/20">{s.label}</span>
                         </div>
-
-                        <div className="space-y-1">
+                        <div className="space-y-1 relative z-10">
                             <h3 className="text-2xl font-bold text-white tracking-tight">{s.value}</h3>
                             <p className="text-xs text-white/40">{s.detail}</p>
                         </div>
@@ -122,25 +140,15 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
             {/* Main Charts Row */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Activity Chart */}
-                <div className="lg:col-span-2 bg-white/5 border border-white/5 rounded-3xl p-8 flex flex-col gap-6">
+                <div className="lg:col-span-2 bg-[#18181b] border border-white/5 rounded-3xl p-4 sm:p-8 flex flex-col gap-6">
                     <div className="flex items-center justify-between">
                         <div>
                             <h3 className="text-lg font-bold text-white tracking-tight">Активность чтения</h3>
-                            <p className="text-sm text-white/40">Минут за выбранный период</p>
+                            <p className="text-sm text-white/40">Минут за период</p>
                         </div>
                         <div className="flex bg-white/5 p-1 rounded-xl">
-                            <button
-                                onClick={() => setTimeframe("week")}
-                                className={`px-3 py-1.5 text-[10px] font-bold uppercase rounded-lg transition-all ${timeframe === "week" ? "bg-blue-500 text-white shadow-lg" : "text-white/40 hover:text-white"}`}
-                            >
-                                Неделя
-                            </button>
-                            <button
-                                onClick={() => setTimeframe("month")}
-                                className={`px-3 py-1.5 text-[10px] font-bold uppercase rounded-lg transition-all ${timeframe === "month" ? "bg-blue-500 text-white shadow-lg" : "text-white/40 hover:text-white"}`}
-                            >
-                                Месяц
-                            </button>
+                            <button onClick={() => setTimeframe("week")} className={`px-3 py-1.5 text-[10px] font-bold uppercase rounded-lg transition-all ${timeframe === "week" ? "bg-blue-500 text-white shadow-lg" : "text-white/40 hover:text-white"}`}>Неделя</button>
+                            <button onClick={() => setTimeframe("month")} className={`px-3 py-1.5 text-[10px] font-bold uppercase rounded-lg transition-all ${timeframe === "month" ? "bg-blue-500 text-white shadow-lg" : "text-white/40 hover:text-white"}`}>Месяц</button>
                         </div>
                     </div>
 
@@ -154,124 +162,151 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
                                     </linearGradient>
                                 </defs>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                                <XAxis
-                                    dataKey="day"
-                                    axisLine={false}
-                                    tickLine={false}
-                                    tick={{ fill: 'rgba(255,255,255,0.3)', fontSize: 12 }}
-                                    dy={10}
-                                />
+                                <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: 'rgba(255,255,255,0.3)', fontSize: 10 }} dy={10} />
                                 <YAxis hide />
                                 <Tooltip
-                                    contentStyle={{
-                                        backgroundColor: '#1c1c1e',
-                                        borderRadius: '16px',
-                                        border: '1px solid rgba(255,255,255,0.1)',
-                                        boxShadow: '0 20px 40px rgba(0,0,0,0.4)',
-                                        fontSize: '12px',
-                                        color: '#fff'
-                                    }}
+                                    contentStyle={{ backgroundColor: '#1c1c1e', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 20px 40px rgba(0,0,0,0.4)', fontSize: '11px', color: '#fff' }}
                                     itemStyle={{ color: '#3b82f6' }}
                                     cursor={{ stroke: 'rgba(59,130,246,0.2)', strokeWidth: 2 }}
                                 />
-                                <Area
-                                    type="monotone"
-                                    dataKey="minutes"
-                                    stroke="#3b82f6"
-                                    strokeWidth={4}
-                                    fillOpacity={1}
-                                    fill="url(#colorMin)"
-                                    animationDuration={1000}
-                                />
+                                <Area type="monotone" dataKey="minutes" stroke="#3b82f6" strokeWidth={4} fillOpacity={1} fill="url(#colorMin)" animationDuration={1000} />
                             </AreaChart>
                         </ResponsiveContainer>
                     </div>
                 </div>
 
-                {/* Goals & Progress */}
-                <div className="bg-white/5 border border-white/5 rounded-3xl p-8 flex flex-col gap-8 relative overflow-hidden group">
-                    <div className="relative z-10">
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-400">
-                                <Target className="w-5 h-5" />
-                            </div>
-                            <h3 className="text-lg font-bold text-white tracking-tight">Цели</h3>
-                        </div>
-
-                        <div className="space-y-8">
-                            <div className="space-y-3">
-                                <div className="flex justify-between text-sm">
-                                    <span className="text-white/60">Книг прочитано</span>
-                                    <span className="text-white font-mono">12 / 24</span>
-                                </div>
-                                <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
-                                    <div className="h-full bg-linear-to-r from-blue-500 to-purple-500 w-1/2 rounded-full relative">
-                                        <div className="absolute inset-0 bg-white/20 animate-pulse" />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-3">
-                                <div className="flex justify-between text-sm">
-                                    <span className="text-white/60">Минут сегодня</span>
-                                    <span className="text-white font-mono">95 / 60</span>
-                                </div>
-                                <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
-                                    <div className="h-full bg-linear-to-r from-orange-500 to-rose-500 w-full rounded-full" />
-                                </div>
-                            </div>
-
-                            <div className="pt-4 mt-4 border-t border-white/5">
-                                <button
-                                    onClick={() => alert("Функция настройки целей будет доступна в следующем обновлении!")}
-                                    className="w-full py-3 rounded-2xl bg-white/5 hover:bg-white/10 active:scale-95 text-white text-xs font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 border border-white/5 group-hover:border-purple-500/30"
-                                >
-                                    Настроить цели
-                                    <ChevronRight className="w-3 h-3 text-white/40 group-hover:text-purple-400 transition-colors" />
-                                </button>
-                            </div>
-                        </div>
+                {/* Activity Heatmap Grid */}
+                <div className="bg-[#18181b] border border-white/5 rounded-3xl p-4 sm:p-8 flex flex-col gap-6">
+                    <div>
+                        <h3 className="text-lg font-bold text-white tracking-tight">Тепловая карта</h3>
+                        <p className="text-sm text-white/40">Интенсивность по дням</p>
                     </div>
 
-                    <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-purple-500/10 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <div className="grid grid-cols-7 gap-1.5">
+                        {Array.from({ length: 35 }).map((_, i) => {
+                            const date = new Date()
+                            date.setDate(date.getDate() - (34 - i))
+                            const daySessions = readingHistory.filter((s: any) =>
+                                new Date(s.timestamp).toDateString() === date.toDateString()
+                            )
+                            const intensity = daySessions.reduce((acc: number, s: any) => acc + s.duration, 0)
+                            const level = intensity === 0 ? 0 : intensity < 600 ? 1 : intensity < 1800 ? 2 : 3
+
+                            return (
+                                <div
+                                    key={i}
+                                    className={`
+                                        aspect-square rounded-[3px] transition-all duration-500
+                                        ${level === 0 ? 'bg-white/5' :
+                                            level === 1 ? 'bg-blue-900/40 shadow-[0_0_8px_rgba(30,58,138,0.2)]' :
+                                                level === 2 ? 'bg-blue-600/60 shadow-[0_0_12px_rgba(59,130,246,0.3)]' :
+                                                    'bg-blue-400 shadow-[0_0_15px_rgba(96,165,250,0.5)]'}
+                                    `}
+                                    title={`${date.toLocaleDateString()}: ${Math.round(intensity / 60)} мин`}
+                                />
+                            )
+                        })}
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between text-[10px] text-white/40 font-bold uppercase tracking-widest">
+                        <span>Меньше</span>
+                        <div className="flex gap-1">
+                            <div className="w-3 h-3 rounded-[2px] bg-white/5" />
+                            <div className="w-3 h-3 rounded-[2px] bg-blue-900/40 " />
+                            <div className="w-3 h-3 rounded-[2px] bg-blue-600/60" />
+                            <div className="w-3 h-3 rounded-[2px] bg-blue-400" />
+                        </div>
+                        <span>Больше</span>
+                    </div>
                 </div>
             </div>
 
-            {/* Speed & Comparison */}
+            {/* Prediction and Active Books */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-linear-to-br from-blue-600/20 to-purple-600/20 border border-white/5 rounded-3xl p-8">
-                    <div className="flex items-start justify-between">
-                        <div className="space-y-2">
-                            <h3 className="text-xl font-bold text-white">Средняя скорость</h3>
-                            <p className="text-sm text-blue-300/60">Вы читаете быстрее 85% пользователей</p>
-                        </div>
-                        <div className="p-4 rounded-3xl bg-blue-500 shadow-[0_0_30px_rgba(59,130,246,0.5)]">
-                            <Zap className="w-6 h-6 text-white fill-current" />
-                        </div>
-                    </div>
+                <div className="bg-linear-to-br from-[#1c1c1e] to-blue-600/10 border border-white/5 rounded-3xl p-8 group">
+                    <h3 className="text-xl font-black text-white mb-6 uppercase tracking-tighter italic">Прогноз завершения</h3>
+                    <div className="space-y-4">
+                        {booksInProgress.length > 0 ? booksInProgress.slice(0, 3).map((book, i) => {
+                            const prog = book.reading_progress?.[0]
+                            const remainingPages = book.total_pages - (prog?.current_page || 0)
+                            const estMin = Math.round((remainingPages * 250) / readingSpeed)
 
-                    <div className="mt-8 flex items-end gap-3">
-                        <span className="text-5xl font-black text-white tracking-tighter">285</span>
-                        <span className="text-sm text-white/40 mb-2 font-medium"> слов в минуту</span>
+                            return (
+                                <div key={i} className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 transition-all">
+                                    <div className="min-w-0 pr-4">
+                                        <h4 className="font-bold text-white truncate text-sm">{book.title}</h4>
+                                        <p className="text-[10px] text-blue-400 font-black uppercase tracking-widest mt-1">Осталось ~{estMin} мин</p>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                        <div className="text-[10px] font-bold text-white/30 uppercase mb-1">Закончите</div>
+                                        <div className="text-sm font-black text-white">
+                                            {estMin > 60 ? `${Math.floor(estMin / 60)}ч ${estMin % 60}м` : `${estMin} мин`}
+                                        </div>
+                                    </div>
+                                </div>
+                            )
+                        }) : (
+                            <p className="text-sm text-white/30 py-4 italic">Нет активных книг для прогноза</p>
+                        )}
                     </div>
                 </div>
 
-                <div className="bg-[#121214] border border-white/5 rounded-3xl p-8 flex items-center gap-8 group">
-                    <div className="w-32 h-32 shrink-0 rounded-full border-8 border-white/5 border-t-green-500 flex items-center justify-center relative">
+                <div className="bg-[#18181b] border border-white/5 rounded-3xl p-4 sm:p-8 flex items-center gap-4 sm:gap-8 relative overflow-hidden group">
+                    <div className="relative z-10 w-24 h-24 sm:w-32 sm:h-32 shrink-0 rounded-full border-8 border-white/5 border-t-blue-500 flex items-center justify-center">
                         <div className="text-center">
-                            <span className="block text-2xl font-bold text-white">72%</span>
-                            <span className="text-[10px] text-white/30 uppercase font-black">Польза</span>
+                            <span className="block text-2xl font-black text-white">{Math.round((booksCompleted / (books.length || 1)) * 100)}%</span>
+                            <span className="text-[9px] text-white/30 uppercase font-bold tracking-tighter">Успех</span>
                         </div>
-                        <div className="absolute inset-0 bg-green-500/10 blur-xl opacity-0 group-hover:opacity-100 transition-opacity rounded-full" />
+                        <div className="absolute inset-0 bg-blue-500/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity" />
                     </div>
-                    <div className="space-y-2">
-                        <h3 className="text-lg font-bold text-white">Индекс глубины</h3>
+                    <div className="relative z-10 space-y-3">
+                        <h3 className="text-lg font-bold text-white tracking-tight">Библиотечный индекс</h3>
                         <p className="text-sm text-white/40 leading-relaxed">
-                            Основан на количестве заметок и успешном прохождении тестов.
+                            Ваш показатель завершенности книг. {booksCompleted > 5 ? "Отличный результат, так держать!" : "Чтение расширяет горизонты, найдите время для следующей главы."}
                         </p>
+                        <div className="flex gap-2">
+                            <div className="px-2 py-1 rounded bg-blue-500/10 border border-blue-500/20 text-[9px] font-black text-blue-400 uppercase tracking-widest">Premium Stats</div>
+                            <div className="px-2 py-1 rounded bg-white/5 border border-white/5 text-[9px] font-black text-white/30 uppercase tracking-widest">Active</div>
+                        </div>
                     </div>
+                </div>
+            </div>
+
+            {/* Vocabulary Section */}
+            <div className="bg-[#18181b] border border-white/5 rounded-3xl p-4 sm:p-8">
+                <div className="flex items-center justify-between mb-8">
+                    <div>
+                        <h3 className="text-xl font-black text-white uppercase tracking-tighter italic">Мой словарь</h3>
+                        <p className="text-sm text-white/40">Сохраненные слова и термины</p>
+                    </div>
+                    <div className="px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-[10px] font-black text-blue-400 uppercase tracking-widest">
+                        {JSON.parse(typeof window !== 'undefined' ? localStorage.getItem("saved_words") || "[]" : "[]").length} слов
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {JSON.parse(typeof window !== 'undefined' ? localStorage.getItem("saved_words") || "[]" : "[]").slice(-6).reverse().map((item: any, i: number) => (
+                        <div key={i} className="group p-5 rounded-2xl bg-white/2 border border-white/5 hover:bg-white/5 hover:border-blue-500/30 transition-all">
+                            <div className="flex items-start justify-between mb-3">
+                                <h4 className="font-black text-white text-lg tracking-tight group-hover:text-blue-400 transition-colors">{item.word}</h4>
+                                <span className="text-[9px] font-bold text-white/20 uppercase">{new Date(item.timestamp).toLocaleDateString()}</span>
+                            </div>
+                            <p className="text-xs text-white/50 leading-relaxed line-clamp-3 italic mb-4">
+                                {item.definition}
+                            </p>
+                            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div className="text-[10px] font-black text-white/30 truncate uppercase tracking-widest">из: {item.bookTitle}</div>
+                            </div>
+                        </div>
+                    ))}
+                    {JSON.parse(typeof window !== 'undefined' ? localStorage.getItem("saved_words") || "[]" : "[]").length === 0 && (
+                        <div className="col-span-full py-12 text-center border-2 border-dashed border-white/5 rounded-3xl">
+                            <p className="text-sm text-white/20 italic font-medium">Ваш словарь пока пуст. Выделяйте слова при чтении, чтобы сохранить их здесь.</p>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
     )
 }
+

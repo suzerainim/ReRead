@@ -22,7 +22,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select"
-import { Settings, Save, Bot, Key } from "lucide-react"
+import * as DialogPrimitive from "@radix-ui/react-dialog"
+import { Settings, Save, Bot, Key, X } from "lucide-react"
 
 export function SettingsDialog() {
     const [isOpen, setIsOpen] = useState(false)
@@ -92,7 +93,12 @@ export function SettingsDialog() {
             </DialogTrigger>
             <DialogContent className="sm:max-w-125 bg-[#1e1e1e] border-[#333] text-gray-200">
                 <DialogHeader>
-                    <DialogTitle>{t.aiSettings}</DialogTitle>
+                    <div className="flex items-center justify-between">
+                        <DialogTitle>{t.aiSettings}</DialogTitle>
+                        <DialogPrimitive.Close className="h-8 w-8 text-white/40 hover:text-white flex items-center justify-center rounded-full transition-colors">
+                            <X className="w-4 h-4" />
+                        </DialogPrimitive.Close>
+                    </div>
                     <DialogDescription className="text-gray-400">
                         {t.aiDesc}
                     </DialogDescription>

@@ -35,7 +35,7 @@ export function parseFB2(xmlString: string): FB2Book {
       const binary = doc.querySelector(`binary[id="${binaryId}"]`)
       if (binary) {
         const contentType = binary.getAttribute("content-type") || "image/jpeg"
-        cover = `data:${contentType};base64,${binary.textContent?.trim()}`
+        cover = `data:${contentType};base64,${binary.textContent?.replace(/\s/g, "")}`
       }
     }
   }
@@ -90,7 +90,7 @@ function extractTextFromSection(element: Element, doc: Document): string {
         const binary = doc.querySelector(`binary[id="${binaryId}"], binary#${binaryId}`)
         if (binary) {
           const contentType = binary.getAttribute("content-type") || "image/jpeg"
-          const base64 = binary.textContent?.trim()
+          const base64 = binary.textContent?.replace(/\s/g, "")
           if (base64) {
             paragraphs.push(`IMG:data:${contentType};base64,${base64}`)
           }
@@ -117,7 +117,7 @@ function extractTextFromSection(element: Element, doc: Document): string {
     if (child.nodeType === 1) processNode(child as Element)
   })
 
-  return paragraphs.join("\n")
+  return paragraphs.join("\n\n")
 }
 
 export function isFB2File(filename: string): boolean {

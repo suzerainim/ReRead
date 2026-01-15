@@ -68,7 +68,7 @@ export default function SignUpPage() {
           <p className="text-sm text-muted-foreground mt-1">Создайте аккаунт для сохранения книг</p>
         </div>
 
-        <form onSubmit={handleSignUp} className="space-y-4">
+        <form onSubmit={handleSignUp} className="space-y-4" suppressHydrationWarning>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input
@@ -78,6 +78,7 @@ export default function SignUpPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+              suppressHydrationWarning
             />
           </div>
           <div className="space-y-2">
@@ -90,6 +91,7 @@ export default function SignUpPage() {
               onChange={(e) => setPassword(e.target.value)}
               minLength={6}
               required
+              suppressHydrationWarning
             />
           </div>
 
