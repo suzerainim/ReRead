@@ -8,8 +8,12 @@ import { OfflineIndicator } from "@/components/offline-indicator"
 const merriweather = Merriweather({
   weight: ["300", "400", "700"],
   subsets: ["latin", "cyrillic"],
+  variable: "--font-serif",
 })
-const inter = Inter({ subsets: ["latin", "cyrillic"] })
+const inter = Inter({
+  subsets: ["latin", "cyrillic"],
+  variable: "--font-sans",
+})
 
 export const viewport: Viewport = {
   themeColor: [
@@ -23,13 +27,29 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  title: "ActiveReader - Читалка с проверкой понимания",
-  description: "Читайте книги эффективнее с AI-проверками понимания",
+  title: "ReRead — Твоя умная библиотека с ИИ",
+  description: "Читайте книги, сохраняйте заметки и проверяйте понимание прочитанного с помощью искусственного интеллекта. Поддержка FB2, EPUB, PDF и TXT.",
   generator: "v0.app",
+  applicationName: "ReRead",
+  authors: [{ name: "ReRead Team" }],
+  keywords: ["читалка", "библиотека", "AI", "книги", "FB2", "EPUB", "PDF", "образование"],
+  openGraph: {
+    type: "website",
+    locale: "ru_RU",
+    url: "https://reread.app",
+    title: "ReRead — Умная читалка будущего",
+    description: "Профессиональный инструмент для глубокого чтения и анализа текстов.",
+    siteName: "ReRead",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ReRead — Умная читалка",
+    description: "Читайте эффективнее с AI-проверками понимания",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "ActiveReader",
+    title: "ReRead",
   },
   icons: {
     icon: [
@@ -57,7 +77,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ru" className="dark" suppressHydrationWarning>
-      <body className="font-sans antialiased flex flex-col min-h-screen" suppressHydrationWarning>
+      <body className={`${inter.variable} ${merriweather.variable} font-sans antialiased flex flex-col min-h-screen`} suppressHydrationWarning>
         <div className="flex-1 flex flex-col">
           {children}
           <OfflineIndicator />

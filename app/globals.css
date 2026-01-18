@@ -128,9 +128,9 @@
 }
 
 @theme inline {
-  --font-sans: "Inter", "Inter Fallback", system-ui, sans-serif;
-  --font-serif: "Merriweather", "Georgia", serif;
-  --font-mono: "Geist Mono", "Geist Mono Fallback", monospace;
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif), Georgia, serif;
+  --font-mono: var(--font-mono), monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -231,15 +231,37 @@
 
 /* Анимация перелистывания страницы: премиальный 3D эффект изгиба */
 @keyframes page-flip-next {
-  0% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
-  45% { transform: perspective(2000px) rotateY(-15deg) scale(0.98); filter: brightness(0.8); }
-  100% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
+  0% {
+    transform: perspective(2000px) rotateY(0deg);
+    filter: brightness(1);
+  }
+
+  45% {
+    transform: perspective(2000px) rotateY(-15deg) scale(0.98);
+    filter: brightness(0.8);
+  }
+
+  100% {
+    transform: perspective(2000px) rotateY(0deg);
+    filter: brightness(1);
+  }
 }
 
 @keyframes page-flip-prev {
-  0% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
-  45% { transform: perspective(2000px) rotateY(15deg) scale(0.98); filter: brightness(0.8); }
-  100% { transform: perspective(2000px) rotateY(0deg); filter: brightness(1); }
+  0% {
+    transform: perspective(2000px) rotateY(0deg);
+    filter: brightness(1);
+  }
+
+  45% {
+    transform: perspective(2000px) rotateY(15deg) scale(0.98);
+    filter: brightness(0.8);
+  }
+
+  100% {
+    transform: perspective(2000px) rotateY(0deg);
+    filter: brightness(1);
+  }
 }
 
 .animate-page-flip-next {

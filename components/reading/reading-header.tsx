@@ -47,7 +47,7 @@ interface ReadingHeaderProps {
     chapters: any[]
     showNotesPanel: boolean
     setShowNotesPanel: (val: boolean) => void
-    onShowSupport: () => void
+    onShowPricing?: () => void
     handleGenerateRecap: () => void
     canDownload: boolean
     downloadAudio: () => void
@@ -87,7 +87,7 @@ export function ReadingHeader({
     chapters,
     showNotesPanel,
     setShowNotesPanel,
-    onShowSupport,
+    onShowPricing,
     handleGenerateRecap,
     canDownload,
     downloadAudio,
@@ -199,9 +199,9 @@ export function ReadingHeader({
                                             <List className="mr-2 h-4 w-4" />
                                             <span>{t.notes}</span>
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem onClick={onShowSupport} className="rounded-lg">
-                                            <Heart className="mr-2 h-4 w-4 text-rose-400" />
-                                            <span>{t.support}</span>
+                                        <DropdownMenuItem onClick={onShowPricing} className="rounded-lg">
+                                            <Sparkles className="mr-2 h-4 w-4 text-blue-400" />
+                                            <span>Премиум</span>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onClick={handleGenerateRecap} className="rounded-lg">
                                             <FileText className="mr-2 h-4 w-4 text-amber-400" />
@@ -268,11 +268,11 @@ export function ReadingHeader({
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-7 w-7 text-rose-400/80 hover:text-rose-400"
-                                    onClick={onShowSupport}
-                                    title={t.support}
+                                    className="h-7 w-7 text-blue-400/80 hover:text-blue-400"
+                                    onClick={onShowPricing}
+                                    title="Тарифы"
                                 >
-                                    <Heart className="w-3.5 h-3.5" />
+                                    <Zap className="w-3.5 h-3.5" />
                                 </Button>
 
                                 <Button

@@ -16,7 +16,7 @@ export default async function ReadPage({
     const supabase = await createClient()
     const { data } = await supabase
       .from("books")
-      .select("id, title, author, content, cover_url, last_chapter, last_page")
+      .select("id, title, author, content, chapters, cover_url, last_chapter, last_page")
       .eq("id", bookId)
       .maybeSingle()
 

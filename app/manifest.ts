@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next"
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: "ActiveReader",
-        short_name: "ActiveReader",
+        name: "ReRead",
+        short_name: "ReRead",
         description: "Читайте книги эффективнее с AI-проверками понимания",
         start_url: "/",
         display: "standalone",

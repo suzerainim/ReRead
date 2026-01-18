@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useCallback, useEffect } from "react"
+import { motion } from "framer-motion"
 import { useSearchParams, useRouter } from "next/navigation"
 import { Language, translations } from "@/lib/translations"
 import { ReadingView } from "./reading-view"
@@ -9,7 +10,7 @@ import { SettingsPanel } from "./settings-panel"
 import { TableOfContents } from "./table-of-contents"
 import { Book, Settings, Sun, Moon, Library } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { SupportModal } from "./support-modal"
+import { ModalPricing } from "@/components/ui/modal-pricing"
 import { createClient } from "@/lib/supabase/client"
 import Link from "next/link"
 import { useOnlineStatus } from "@/hooks/use-online-status"
@@ -95,7 +96,7 @@ export function Reader({ initialBook }: { initialBook?: any }) {
     theme: "dark",
     wordsPerPage: 250,
     fontFamily: "serif",
-    twoColumns: true,
+    twoColumns: false,
     fontWeight: 400,
     language: "ru",
     showPerformance: false,
@@ -109,15 +110,15 @@ export function Reader({ initialBook }: { initialBook?: any }) {
       notes: "n",
       pause: "p",
     },
-    modelProvider: "openai",
+    modelProvider: "google",
     apiKey: "",
-    modelName: "gpt-4o",
+    modelName: "gemini-2.0-flash-exp",
     autoSummarize: false,
     summaryLength: "medium",
-    summaryTone: "neutral",
+    summaryTone: "formal",
     promptStyle: "concise",
     minWordsForSummary: 500,
-    scrollMode: false,
+    scrollMode: true,
     dailyGoalMinutes: 30,
     pageTurnAnimation: true,
   })
@@ -127,7 +128,7 @@ export function Reader({ initialBook }: { initialBook?: any }) {
   const [showCheck, setShowCheck] = useState(false)
   const [currentCheckContent, setCurrentCheckContent] = useState("")
   const [showSupport, setShowSupport] = useState(false)
-  const [trialDaysLeft, setTrialDaysLeft] = useState(30)
+  const [trialDaysLeft, setTrialDaysLeft] = useState(0) // Logic for trial removed as requested
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [mounted, setMounted] = useState(false)
 
@@ -240,10 +241,14 @@ export function Reader({ initialBook }: { initialBook?: any }) {
 
       // Use initialBook if it matches the requested ID to avoid extra fetch
       if (initialBook && initialBook.id === bookId) {
+        const loadedChapters = (initialBook.chapters && Array.isArray(initialBook.chapters) && initialBook.chapters.length > 0)
+          ? initialBook.chapters
+          : parseChapters(initialBook.content)
+
         setState((prev) => ({
           ...prev,
           text: initialBook.content,
-          chapters: parseChapters(initialBook.content),
+          chapters: loadedChapters,
           currentChapterIndex: initialBook.last_chapter || 0,
           currentPage: initialBook.last_page || 0,
           bookTitle: initialBook.title,
@@ -259,10 +264,14 @@ export function Reader({ initialBook }: { initialBook?: any }) {
         const { data, error } = await supabase.from("books").select("*").eq("id", bookId).maybeSingle()
         if (error) throw error
         if (data) {
+          const loadedChapters = (data.chapters && Array.isArray(data.chapters) && data.chapters.length > 0)
+            ? data.chapters
+            : parseChapters(data.content)
+
           setState((prev) => ({
             ...prev,
             text: data.content,
-            chapters: parseChapters(data.content),
+            chapters: loadedChapters,
             currentChapterIndex: data.last_chapter || 0,
             currentPage: data.last_page || 0,
             bookTitle: data.title,
@@ -304,11 +313,26 @@ export function Reader({ initialBook }: { initialBook?: any }) {
     setCurrentCheckContent("")
   }, [])
 
+  const handleChapterChange = useCallback((index: number) => {
+    setState((prev) => {
+      if (prev.currentChapterIndex === index) return prev
+      return { ...prev, currentChapterIndex: index, currentPage: 0 }
+    })
+  }, [])
+
+  const handlePageChange = useCallback((page: number, pageContent?: string) => {
+    setState((prev) => {
+      if (prev.currentPage === page) return prev
+      return { ...prev, currentPage: page }
+    })
+    if (pageContent) handlePageRead(pageContent)
+  }, [handlePageRead])
+
   const handleIntervalChange = useCallback((value: number) => {
     setState(prev => ({ ...prev, intervalMinutes: value }))
   }, [])
 
-  const toggleTheme = useCallback(() => {
+  const handleToggleTheme = useCallback(() => {
     setSettings(prev => ({
       ...prev,
       theme: prev.theme === "dark" ? "light" : prev.theme === "light" ? "sepia" : prev.theme === "sepia" ? "night-plus" : "dark"
@@ -324,44 +348,51 @@ export function Reader({ initialBook }: { initialBook?: any }) {
             : settings.theme === "night-plus" ? "bg-[#050505] text-[#888888]"
               : "bg-white text-zinc-900"
         }`}>
-      {/* Header */}
-      {!state.isReading && (
-        <header className="h-16 border-b border-white/5 flex items-center justify-between px-6 bg-black/20 backdrop-blur-xl sticky top-0 z-50">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2 group">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                <Book className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-bold text-lg tracking-tight">ReRead</span>
-            </Link>
-          </div>
+      {/* Floating Dynamic Header */}
+      {mounted && !state.isReading && (
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-100 w-full max-w-[95%] sm:max-w-[90%] md:max-w-3xl pointer-events-none">
+          <motion.header
+            initial={{ y: -20, opacity: 0, scale: 0.95 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            className="w-full flex items-center justify-between px-4 sm:px-6 py-2.5 bg-[#1c1c1e]/40 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] pointer-events-auto"
+          >
+            <div className="flex items-center gap-4">
+              <Link href="/" className="flex items-center gap-3 group">
+                <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center shadow-[0_0_20px_rgba(59,130,246,0.5)] group-hover:scale-110 transition-all duration-300">
+                  <Book className="w-4 h-4 text-white" />
+                </div>
+                <span className="font-black text-lg tracking-tighter bg-clip-text text-transparent bg-linear-to-r from-white to-white/60">ReRead</span>
+              </Link>
+            </div>
 
-          <div className="flex items-center gap-2" suppressHydrationWarning>
-            {mounted && (
-              <>
-                {!isOnline && (
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 text-xs font-medium border border-amber-500/20">
-                    <div className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                    Offline
-                  </div>
-                )}
+            <div className="flex items-center gap-1 sm:gap-2">
+              {!isOnline && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-500 text-[10px] font-bold uppercase tracking-wider border border-amber-500/20 mr-2">
+                  <div className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  Offline
+                </div>
+              )}
+
+              <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/5">
                 {isAuthenticated && (
-                  <Button asChild variant="ghost" size="icon" className="h-9 w-9">
+                  <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-white/40 hover:text-white rounded-lg">
                     <Link href="/library">
                       <Library className="w-4 h-4" />
                     </Link>
                   </Button>
                 )}
-              </>
-            )}
-            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={toggleTheme}>
-              {mounted && settings.theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </Button>
-            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setShowSettings(!showSettings)}>
-              <Settings className="w-4 h-4" />
-            </Button>
-          </div>
-        </header>
+
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-white/40 hover:text-white rounded-lg" onClick={handleToggleTheme}>
+                  {settings.theme === "dark" || settings.theme === "night-plus" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                </Button>
+
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-white/40 hover:text-white rounded-lg" onClick={() => setShowSettings(!showSettings)}>
+                  <Settings className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          </motion.header>
+        </div>
       )}
 
       <SettingsPanel
@@ -370,7 +401,6 @@ export function Reader({ initialBook }: { initialBook?: any }) {
         settings={settings}
         onSettingsChange={setSettings}
         onClose={() => setShowSettings(false)}
-        trialDaysLeft={trialDaysLeft}
         sessionSeconds={state.sessionSeconds}
         totalSeconds={state.totalSeconds}
         isOpen={showSettings}
@@ -388,19 +418,15 @@ export function Reader({ initialBook }: { initialBook?: any }) {
             bookAuthor={state.bookAuthor}
             bookCover={state.bookCover}
             onTimerTrigger={handleTimerTrigger}
-            onChapterChange={(index) => setState((prev) => ({ ...prev, currentChapterIndex: index, currentPage: 0 }))}
-            onPageChange={(page, pageContent) => {
-              setState((prev) => ({ ...prev, currentPage: page }))
-              if (pageContent) handlePageRead(pageContent)
-            }}
-            onToggleSettings={() => setShowSettings(!showSettings)}
-            onToggleToc={() => setShowToc(!showToc)}
-            onClose={() => router.push("/library")}
-            onShowSupport={() => setShowSupport(true)}
-            trialDaysLeft={trialDaysLeft}
+            onChapterChange={handleChapterChange}
+            onPageChange={handlePageChange}
+            onShowPricing={() => setShowSupport(true)}
             sessionSeconds={state.sessionSeconds}
             totalSeconds={state.totalSeconds}
             bookId={state.bookId}
+            onToggleSettings={() => setShowSettings(!showSettings)}
+            onClose={() => setState(prev => ({ ...prev, isReading: false }))}
+            onToggleToc={() => { /* Implementation for TOC toggle if needed, or pass a handler */ }}
           />
         )}
       </div>
@@ -410,14 +436,12 @@ export function Reader({ initialBook }: { initialBook?: any }) {
           content={currentCheckContent}
           onComplete={handleCheckComplete}
           onClose={() => setShowCheck(false)}
-          trialDaysLeft={trialDaysLeft}
         />
       )}
 
-      <SupportModal
+      <ModalPricing
         isOpen={showSupport}
-        onClose={() => setShowSupport(false)}
-        trialDaysLeft={trialDaysLeft}
+        onOpenChange={(open) => setShowSupport(open)}
       />
     </div>
   )

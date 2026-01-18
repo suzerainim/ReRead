@@ -65,13 +65,13 @@ export const translations = {
             themeDark: "Тёмная",
             themeLight: "Светлая",
             themeSepia: "Сепия",
+            scrollMode: "одностраничный режим",
+            twoColumns: "Двухстраничный режим",
             hotkeys: "Горячие клавиши",
-            twoColumns: "Две колонки",
-            scrollMode: "Непрерывный скролл",
             minutes: "мин",
             language: "Язык интерфейса",
             aiSettings: "Настройки читалки",
-            aiDesc: "Конфигурация интерфейса и AI-ассистента для пересказа."
+            aiDesc: "Конфигурация интерфейса и AI-ассистента."
         },
         ai: {
             checkTitle: "Проверка понимания",
@@ -154,13 +154,13 @@ export const translations = {
             themeDark: "Темна",
             themeLight: "Світла",
             themeSepia: "Сепія",
-            hotkeys: "Гарячі клавіші",
-            twoColumns: "Дві колонки",
             scrollMode: "Безперервний скрол",
+            twoColumns: "Двосторінковий режим",
+            hotkeys: "Гарячі клавіші",
             minutes: "хв",
             language: "Мова інтерфейсу",
             aiSettings: "Налаштування читалки",
-            aiDesc: "Конфігурація інтерфейсу та AI-асистента для переказу."
+            aiDesc: "Конфігурація інтерфейсу та AI-асистента."
         },
         ai: {
             checkTitle: "Перевірка розуміння",
@@ -243,13 +243,13 @@ export const translations = {
             themeDark: "Dark",
             themeLight: "Light",
             themeSepia: "Sepia",
-            hotkeys: "Hotkeys",
-            twoColumns: "Two Columns",
             scrollMode: "Continuous Scroll",
+            twoColumns: "Two-Page Mode",
+            hotkeys: "Hotkeys",
             minutes: "min",
             language: "Interface Language",
             aiSettings: "Reader Settings",
-            aiDesc: "Interface configuration and AI assistant for recaps."
+            aiDesc: "Interface configuration and AI assistant."
         },
         ai: {
             checkTitle: "Understanding Check",

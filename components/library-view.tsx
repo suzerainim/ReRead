@@ -154,6 +154,34 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
   const displayedBooks = useMemo(() => getFilteredBooks(), [books, view, selectedAuthor, librarySearchQuery, sortBy, sortOrder])
   const authors = useMemo(() => Array.from(new Set(books.map((b) => b.author || "Неизвестный автор"))).sort(), [books])
 
+  const EmptyState = ({ type }: { type: 'no_books' | 'no_results' }) => (
+    <div className="flex flex-col items-center justify-center p-12 text-center animate-in fade-in zoom-in duration-500 min-h-[50vh]">
+      <div className="w-20 h-20 rounded-3xl bg-white/5 flex items-center justify-center mb-6">
+        {type === 'no_books' ? (
+          <BookMarked className="w-10 h-10 text-white/20" />
+        ) : (
+          <Search className="w-10 h-10 text-white/20" />
+        )}
+      </div>
+      <h3 className="text-xl font-bold mb-2">
+        {type === 'no_books' ? "Ваша библиотека пуста" : "Ничего не найдено"}
+      </h3>
+      <p className="text-white/40 max-w-xs mx-auto mb-8 text-sm">
+        {type === 'no_books'
+          ? "Загрузите свою первую книгу в формате TXT, FB2, EPUB или PDF, чтобы начать чтение."
+          : `По запросу "${librarySearchQuery}" мы не нашли подходящих книг. Попробуйте изменить параметры поиска.`}
+      </p>
+      {type === 'no_books' && (
+        <Button
+          onClick={() => document.getElementById("sidebar-file-input")?.click()}
+          className="bg-blue-600 hover:bg-blue-500 rounded-xl px-8"
+        >
+          Загрузить книгу
+        </Button>
+      )}
+    </div>
+  )
+
   // --- Actions ---
 
   const handleLogout = async () => {
@@ -222,15 +250,15 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
       return b
     }))
 
-    // Update DB (optional but good)
-    for (const id of ids) {
-      await supabase.from("reading_progress").upsert({
-        book_id: id,
-        user_id: userId,
-        completed: true,
-        current_page: books.find(b => b.id === id)?.total_pages || 0
-      })
-    }
+    // Update DB in bulk
+    const upsertData = ids.map(id => ({
+      book_id: id,
+      user_id: userId,
+      completed: true,
+      current_page: books.find(b => b.id === id)?.total_pages || 0
+    }))
+
+    await supabase.from("reading_progress").upsert(upsertData)
   }
 
   // --- Selection Marquee Logic ---
@@ -411,12 +439,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
         }
       }
     } catch (err: any) {
-      // Safe logging
-      try {
-        console.error("Upload error details:", JSON.stringify(err, Object.getOwnPropertyNames(err), 2))
-      } catch (e) {
-        console.error("Upload error raw:", err)
-      }
+      console.error("Upload failed:", err?.message || "Unknown error")
       alert(`Ошибка при загрузке: ${err?.message || "Неизвестная ошибка"}`)
     } finally {
       setIsUploading(false)
@@ -571,8 +594,18 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                 {book.cover_url ? (
                   <img
                     src={book.cover_url}
-                    alt={book.title}
+                    alt={`${book.title} cover`}
                     className="w-full h-full object-cover brightness-90 group-hover:brightness-110 transition-all duration-700"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = 'none';
+                      const parent = (e.target as HTMLImageElement).parentElement;
+                      if (parent) {
+                        const fallback = document.createElement('div');
+                        fallback.className = "w-full h-full bg-linear-to-br from-[#1c1c1e] to-[#2c2c2e] flex flex-col p-6 items-center text-center justify-center";
+                        fallback.innerHTML = `<svg class="w-10 h-10 text-white/5 mb-4" xmlns="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><path fill="currentColor" d="M19,2L14,6.5V17.5L19,13V2M6.5,5C4.55,5 2.45,5.4 1,6.5V21C2.45,19.9 4.55,19.5 6.5,19.5C8.45,19.5 10.55,19.9 12,21V6.5C10.55,5.4 8.45,5 6.5,5Z"/></svg><p class="text-[13px] text-white/30 font-serif leading-tight line-clamp-4">${JSON.stringify(book.title)}</p>`;
+                        parent.appendChild(fallback);
+                      }
+                    }}
                   />
                 ) : (
                   <div className="w-full h-full bg-linear-to-br from-[#1c1c1e] to-[#2c2c2e] flex flex-col p-6 items-center text-center justify-center">
@@ -586,8 +619,18 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                 {book.cover_url ? (
                   <img
                     src={book.cover_url}
-                    alt={book.title}
+                    alt={`${book.title} cover`}
                     className="w-full h-full object-cover brightness-90"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = 'none';
+                      const parent = (e.target as HTMLImageElement).parentElement;
+                      if (parent) {
+                        const fallback = document.createElement('div');
+                        fallback.className = "w-full h-full bg-linear-to-br from-[#1c1c1e] to-[#2c2c2e] flex flex-col p-6 items-center text-center justify-center";
+                        fallback.innerHTML = `<svg class="w-10 h-10 text-white/5 mb-4" xmlns="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><path fill="currentColor" d="M19,2L14,6.5V17.5L19,13V2M6.5,5C4.55,5 2.45,5.4 1,6.5V21C2.45,19.9 4.55,19.5 6.5,19.5C8.45,19.5 10.55,19.9 12,21V6.5C10.55,5.4 8.45,5 6.5,5Z"/></svg><p class="text-[13px] text-white/30 font-serif leading-tight line-clamp-4">${JSON.stringify(book.title)}</p>`;
+                        parent.appendChild(fallback);
+                      }
+                    }}
                   />
                 ) : (
                   <div className="w-full h-full bg-linear-to-br from-[#1c1c1e] to-[#2c2c2e] flex flex-col p-6 items-center text-center justify-center">
@@ -753,7 +796,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                 className="h-9 w-9 text-white/40 hover:text-white lg:hidden"
                 onClick={() => setIsSidebarOpen(true)}
               >
-                <Plus className="w-5 h-5 rotate-45" />
+                <LayoutGrid className="w-5 h-5" />
               </Button>
               <Button variant="ghost" size="icon" className="hidden sm:inline-flex h-9 w-9 text-white/40 hover:text-white hover:bg-white/5 rounded-xl transition-all" onClick={() => router.back()}>
                 <ChevronLeft className="w-5 h-5" />
@@ -919,6 +962,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                   }}
                 />
               )}
+
               {isDragging && (
                 <div className="absolute inset-0 z-50 bg-blue-600/10 border-2 border-dashed border-blue-500/50 flex flex-col items-center justify-center backdrop-blur-[2px] pointer-events-none">
                   <div className="bg-[#252526] p-8 rounded-2xl shadow-2xl flex flex-col items-center gap-4 animate-in zoom-in duration-200">
@@ -933,107 +977,105 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                 </div>
               )}
 
-              {/* Header Section */}
-              <div className="mb-6 lg:mb-10 animate-in fade-in slide-in-from-top-4 duration-700">
-                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500/60 mb-2">
-                  <span className="w-8 h-px bg-blue-500/30" />
-                  {view === "stats" ? "Аналитика" : "Моя полка"}
-                </div>
-                <div className="flex items-center justify-between">
-                  <h1 className="text-2xl lg:text-4xl font-bold tracking-tight text-white mb-2">
-                    {view === "stats" ? "Ваш прогресс" :
-                      view === "authors" ? "Ваши авторы" : selectedAuthor ? selectedAuthor :
-                        view === "recent_added" ? "Недавно добавленные" :
-                          view === "recent_opened" ? "Вы читали" : "Библиотека"}
-                  </h1>
+              <div className="p-4 lg:p-8 max-w-(--breakpoint-2xl) mx-auto">
+                {/* Header Section */}
+                <div className="mb-6 lg:mb-10 animate-in fade-in slide-in-from-top-4 duration-700">
+                  <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500/60 mb-2">
+                    <span className="w-8 h-px bg-blue-500/30" />
+                    {view === "stats" ? "Аналитика" : "Моя полка"}
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <h1 className="text-2xl lg:text-4xl font-bold tracking-tight text-white mb-2">
+                      {view === "stats" ? "Ваш прогресс" :
+                        view === "authors" ? "Ваши авторы" : selectedAuthor ? selectedAuthor :
+                          view === "recent_added" ? "Недавно добавленные" :
+                            view === "recent_opened" ? "Вы читали" : "Библиотека"}
+                    </h1>
 
-                  {isSelectionMode && (
-                    <div className="animate-in fade-in bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20 text-xs font-bold text-blue-400">
-                      Выбрано: {selectedBookIds.size}
-                    </div>
-                  )}
-                </div>
-                <p className="text-white/40 text-xs lg:text-sm max-w-lg leading-relaxed">
-                  {view === "stats" ? "Статистика чтения за всё время участия в проекте." : `${displayedBooks.length} ${displayedBooks.length === 1 ? 'книга' : 'книг'} доступно.`}
-                </p>
-              </div>
-
-              {view === "stats" ? (
-                <StatsDashboard books={books} onClose={() => setView("books")} />
-              ) : view === "authors" && !selectedAuthor ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                  {authors.map((author: any) => {
-                    const count = books.filter((b: any) => (b.author || "Неизвестный автор") === author).length
-                    return (
-                      <div
-                        key={author}
-                        className="group p-4 bg-[#252526] border border-[#333] rounded-lg hover:border-blue-500/50 hover:bg-[#2a2a2c] cursor-pointer transition-all"
-                        onClick={() => {
-                          setSelectedAuthor(author)
-                        }}
-                      >
-                        <div className="flex flex-col items-center text-center gap-3">
-                          <div className="w-16 h-16 rounded-full bg-[#333] flex items-center justify-center text-gray-400 group-hover:text-blue-400 transition-colors">
-                            <User className="w-8 h-8" />
-                          </div>
-                          <div>
-                            <h3 className="font-medium text-gray-200 line-clamp-1 group-hover:text-blue-400">{author}</h3>
-                            <p className="text-xs text-gray-500">{count} книг</p>
-                          </div>
-                        </div>
+                    {isSelectionMode && (
+                      <div className="animate-in fade-in bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20 text-xs font-bold text-blue-400">
+                        Выбрано: {selectedBookIds.size}
                       </div>
-                    )
-                  })}
+                    )}
+                  </div>
+                  <p className="text-white/40 text-xs lg:text-sm max-w-lg leading-relaxed">
+                    {view === "stats" ? "Статистика чтения за всё время участия в проекте." : `${displayedBooks.length} ${displayedBooks.length === 1 ? 'книга' : 'книг'} доступно.`}
+                  </p>
                 </div>
-              ) : displayedBooks.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-gray-500">
-                  <BookOpen className="w-16 h-16 mb-4 opacity-20" />
-                  <p>Здесь пока ничего нет</p>
-                  {view === "recent_opened" && <p className="text-sm">Начните читать книгу, чтобы она появилась здесь</p>}
-                </div>
-              ) : (
-                <div className={`
-                  ${viewMode === 'grid'
-                    ? `grid gap-x-4 gap-y-8 lg:gap-x-8 lg:gap-y-12 pb-20 ${gridSize === 'huge' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' :
-                      gridSize === 'large' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' :
-                        gridSize === 'small' ? 'grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10' :
-                          'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
-                    }`
-                    : 'flex flex-col gap-2 pb-20'
-                  }
-                `}>
-                  {groupBy === 'author' ? (
-                    authors.map((author: any) => {
-                      const authorBooks = displayedBooks.filter((b: any) => (b.author || "Неизвестный автор") === author)
-                      if (authorBooks.length === 0) return null
 
+                {books.length === 0 ? (
+                  <EmptyState type="no_books" />
+                ) : displayedBooks.length === 0 ? (
+                  <EmptyState type="no_results" />
+                ) : view === "stats" ? (
+                  <StatsDashboard books={books} onClose={() => setView("books")} />
+                ) : view === "authors" && !selectedAuthor ? (
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                    {authors.map((author: any) => {
+                      const count = books.filter((b: any) => (b.author || "Неизвестный автор") === author).length
                       return (
-                        <div key={author} className="col-span-full space-y-6">
-                          <div className="flex items-center gap-4 py-2">
-                            <h2 className="text-sm font-black uppercase tracking-[0.2em] text-white/40">{author}</h2>
-                            <div className="h-px bg-white/5 flex-1" />
-                            <span className="text-[10px] font-bold text-white/20">{authorBooks.length}</span>
-                          </div>
-                          <div className={`
-                            ${viewMode === 'grid'
-                              ? `grid gap-x-4 gap-y-8 lg:gap-x-8 lg:gap-y-12 pb-10 ${gridSize === 'huge' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' :
-                                gridSize === 'large' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' :
-                                  gridSize === 'small' ? 'grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10' :
-                                    'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
-                              }`
-                              : 'flex flex-col gap-2 pb-10'
-                            }
-                          `}>
-                            {authorBooks.map((book: any) => renderBook(book))}
+                        <div
+                          key={author}
+                          className="group p-4 bg-[#252526] border border-[#333] rounded-lg hover:border-blue-500/50 hover:bg-[#2a2a2c] cursor-pointer transition-all"
+                          onClick={() => setSelectedAuthor(author)}
+                        >
+                          <div className="flex flex-col items-center text-center gap-3">
+                            <div className="w-16 h-16 rounded-full bg-[#333] flex items-center justify-center text-gray-400 group-hover:text-blue-400 transition-colors">
+                              <User className="w-8 h-8" />
+                            </div>
+                            <div>
+                              <h3 className="font-medium text-gray-200 line-clamp-1 group-hover:text-blue-400">{author}</h3>
+                              <p className="text-xs text-gray-500">{count} книг</p>
+                            </div>
                           </div>
                         </div>
                       )
-                    })
-                  ) : (
-                    displayedBooks.map((book: any) => renderBook(book))
-                  )}
-                </div>
-              )}
+                    })}
+                  </div>
+                ) : (
+                  <div className={`
+                    ${viewMode === 'grid'
+                      ? `grid gap-x-4 gap-y-8 lg:gap-x-8 lg:gap-y-12 pb-20 ${gridSize === 'huge' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' :
+                        gridSize === 'large' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' :
+                          gridSize === 'small' ? 'grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10' :
+                            'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+                      }`
+                      : 'flex flex-col gap-2 pb-20'
+                    }
+                  `}>
+                    {groupBy === 'author' ? (
+                      authors.map((author: any) => {
+                        const authorBooks = displayedBooks.filter((b: any) => (b.author || "Неизвестный автор") === author)
+                        if (authorBooks.length === 0) return null
+
+                        return (
+                          <div key={author} className="col-span-full space-y-6">
+                            <div className="flex items-center gap-4 py-2">
+                              <h2 className="text-sm font-black uppercase tracking-[0.2em] text-white/40">{author}</h2>
+                              <div className="h-px bg-white/5 flex-1" />
+                              <span className="text-[10px] font-bold text-white/20">{authorBooks.length}</span>
+                            </div>
+                            <div className={`
+                              ${viewMode === 'grid'
+                                ? `grid gap-x-4 gap-y-8 lg:gap-x-8 lg:gap-y-12 pb-10 ${gridSize === 'huge' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' :
+                                  gridSize === 'large' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' :
+                                    gridSize === 'small' ? 'grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10' :
+                                      'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+                                }`
+                                : 'flex flex-col gap-2 pb-10'
+                              }
+                            `}>
+                              {authorBooks.map((book: any) => renderBook(book))}
+                            </div>
+                          </div>
+                        )
+                      })
+                    ) : (
+                      displayedBooks.map((book: any) => renderBook(book))
+                    )}
+                  </div>
+                )}
+              </div>
             </ContextMenuTrigger>
             <ContextMenuContent className="w-56 bg-[#18181b] border-white/10 text-white rounded-xl shadow-2xl">
               <ContextMenuRadioGroup value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
@@ -1081,94 +1123,75 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                 </ContextMenuSubContent>
               </ContextMenuSub>
             </ContextMenuContent>
-          </ContextMenu>
+          </ContextMenu >
 
-          {isDragging && (
-            <div className="absolute inset-0 z-50 bg-blue-600/10 border-2 border-dashed border-blue-500/50 flex flex-col items-center justify-center backdrop-blur-[2px] pointer-events-none">
-              <div className="bg-[#252526] p-8 rounded-2xl shadow-2xl flex flex-col items-center gap-4 animate-in zoom-in duration-200">
-                <div className="relative">
-                  <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full animate-pulse" />
-                  <div className="relative w-16 h-16 bg-blue-500 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/40">
-                    <Upload className="w-8 h-8 text-white animate-bounce" />
-                  </div>
-                </div>
-                <div className="text-center">
-                  <h3 className="text-lg font-bold text-white mb-1">Добавить книги</h3>
-                  <p className="text-sm text-white/40">Отпустите файлы для загрузки</p>
-                </div>
-                <div className="flex gap-2">
-                  <span className="px-2 py-1 rounded-md bg-white/5 border border-white/10 text-[10px] font-bold text-white/30 uppercase tracking-widest">FB2</span>
-                  <span className="px-2 py-1 rounded-md bg-white/5 border border-white/10 text-[10px] font-bold text-white/30 uppercase tracking-widest">EPUB</span>
-                  <span className="px-2 py-1 rounded-md bg-white/5 border border-white/10 text-[10px] font-bold text-white/30 uppercase tracking-widest">PDF</span>
-                </div>
-              </div>
-            </div>
-          )}
-        </main>
+        </main >
 
         {/* Selection Floating Action Bar */}
-        {isSelectionMode && (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-6 fade-in duration-300">
-            <div className="bg-[#1c1c1e] border border-white/10 shadow-3xl rounded-2xl p-2 flex items-center gap-2 pr-4 backdrop-blur-xl">
-              <div className="bg-blue-500 px-3 py-1.5 rounded-xl text-xs font-bold text-white shadow-lg shadow-blue-500/20">
-                {selectedBookIds.size}
+        {
+          isSelectionMode && (
+            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-6 fade-in duration-300">
+              <div className="bg-[#1c1c1e] border border-white/10 shadow-3xl rounded-2xl p-2 flex items-center gap-2 pr-4 backdrop-blur-xl">
+                <div className="bg-blue-500 px-3 py-1.5 rounded-xl text-xs font-bold text-white shadow-lg shadow-blue-500/20">
+                  {selectedBookIds.size}
+                </div>
+                <div className="w-px h-6 bg-white/10 mx-1" />
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-white hover:bg-white/10 rounded-xl h-9 font-medium"
+                  onClick={handleSelectAll}
+                >
+                  <Users className="w-4 h-4 mr-2 text-white/60" />
+                  Все
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-xl h-9 font-medium"
+                  onClick={handleMassDelete}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Удалить
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-white hover:bg-white/10 rounded-xl h-9 font-medium"
+                  onClick={handleMassCopy}
+                >
+                  <Copy className="w-4 h-4 mr-2 text-white/60" />
+                  Копировать
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-xl h-9 font-medium"
+                  onClick={handleMassMarkRead}
+                >
+                  <Check className="w-4 h-4 mr-2" />
+                  Прочитано
+                </Button>
+
+                <div className="w-px h-6 bg-white/10 mx-1" />
+
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-white/40 hover:text-white hover:bg-white/10 rounded-xl h-9 w-9"
+                  onClick={() => setSelectedBookIds(new Set())}
+                  title="Отмена"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
               </div>
-              <div className="w-px h-6 bg-white/10 mx-1" />
-
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-white hover:bg-white/10 rounded-xl h-9 font-medium"
-                onClick={handleSelectAll}
-              >
-                <Users className="w-4 h-4 mr-2 text-white/60" />
-                Все
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-xl h-9 font-medium"
-                onClick={handleMassDelete}
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                Удалить
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-white hover:bg-white/10 rounded-xl h-9 font-medium"
-                onClick={handleMassCopy}
-              >
-                <Copy className="w-4 h-4 mr-2 text-white/60" />
-                Копировать
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-xl h-9 font-medium"
-                onClick={handleMassMarkRead}
-              >
-                <Check className="w-4 h-4 mr-2" />
-                Прочитано
-              </Button>
-
-              <div className="w-px h-6 bg-white/10 mx-1" />
-
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-white/40 hover:text-white hover:bg-white/10 rounded-xl h-9 w-9"
-                onClick={() => setSelectedBookIds(new Set())}
-                title="Отмена"
-              >
-                <X className="w-4 h-4" />
-              </Button>
             </div>
-          </div>
-        )}
+          )
+        }
       </div >
     </div >
   )

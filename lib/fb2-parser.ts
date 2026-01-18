@@ -32,6 +32,7 @@ export function parseFB2(xmlString: string): FB2Book {
     const href = coverpageImage.getAttribute("l:href") || coverpageImage.getAttribute("xlink:href")
     if (href) {
       const binaryId = href.replace("#", "")
+      // Use attribute selector instead of ID selector to avoid issues with special characters
       const binary = doc.querySelector(`binary[id="${binaryId}"]`)
       if (binary) {
         const contentType = binary.getAttribute("content-type") || "image/jpeg"
@@ -64,7 +65,7 @@ export function parseFB2(xmlString: string): FB2Book {
 
   // Если глав нет, создаём одну из всего текста
   if (chapters.length === 0) {
-    const allText = doc.body?.textContent || ""
+    const allText = doc.querySelector("body")?.textContent || doc.documentElement.textContent || ""
     chapters.push({ title: "Текст", content: allText })
   }
 
@@ -87,7 +88,7 @@ function extractTextFromSection(element: Element, doc: Document): string {
       const href = node.getAttribute("l:href") || node.getAttribute("xlink:href")
       if (href) {
         const binaryId = href.replace("#", "")
-        const binary = doc.querySelector(`binary[id="${binaryId}"], binary#${binaryId}`)
+        const binary = doc.querySelector(`binary[id="${binaryId}"]`)
         if (binary) {
           const contentType = binary.getAttribute("content-type") || "image/jpeg"
           const base64 = binary.textContent?.replace(/\s/g, "")

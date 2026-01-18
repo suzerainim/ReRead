@@ -11,7 +11,6 @@ interface CheckModalProps {
   content: string
   onComplete: () => void
   onClose: () => void
-  trialDaysLeft: number
 }
 
 interface AIFeedback {
@@ -20,7 +19,7 @@ interface AIFeedback {
   keyPoints: string[]
 }
 
-export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: CheckModalProps) {
+export function CheckModal({ content, onComplete, onClose }: CheckModalProps) {
   const [userAnswer, setUserAnswer] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [feedback, setFeedback] = useState<AIFeedback | null>(null)
@@ -32,7 +31,7 @@ export function CheckModal({ content, onComplete, onClose, trialDaysLeft }: Chec
   const currentLang = (aiSettings?.language as Language) || "ru"
   const t = translations[currentLang].ai
 
-  const isLocked = trialDaysLeft <= -2
+  const isLocked = false // Restricted by pricing logic if needed elsewhere
 
   useEffect(() => {
     const saved = localStorage.getItem("reader_settings")

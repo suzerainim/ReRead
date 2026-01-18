@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { BookOpen, Loader2, Eye, EyeOff, AlertCircle, CheckCircle, Mail } from "lucide-react"
 
+import { useSearchParams } from "next/navigation"
+
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true)
 
@@ -24,17 +26,27 @@ export default function AuthPage() {
   const [tempUser, setTempUser] = useState<{ email: string, password: string } | null>(null)
 
   const router = useRouter()
+  const searchParams = useSearchParams()
   const supabase = createClient()
+
+  const returnTo = searchParams.get("returnTo") || "/library"
+  const messageParam = searchParams.get("message")
 
   useEffect(() => {
     const checkUser = async () => {
       const { data: { session } } = await supabase.auth.getSession()
       if (session) {
-        router.push("/library")
+        router.push(returnTo)
       }
     }
     checkUser()
-  }, [router, supabase])
+  }, [router, supabase, returnTo])
+
+  useEffect(() => {
+    if (messageParam === "auth_required" && !error) {
+      setError("Пожалуйста, войдите в аккаунт для доступа к библиотеке")
+    }
+  }, [messageParam, error])
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -58,7 +70,7 @@ export default function AuthPage() {
 
       setSuccess("Аккаунт успешно подтвержден!")
       setTimeout(() => {
-        router.push("/library")
+        router.push(returnTo)
         router.refresh()
       }, 1500)
       setLoading(false)
@@ -84,39 +96,9 @@ export default function AuthPage() {
       return
     }
 
-    // SPECIAL CASE: Direct login for developer email
-    if (email === "aadiskord00@gmail.com") {
-      try {
-        // We will not hardcode the password here for security.
-        // If the user is already logged in or wants to use this email, 
-        // they should enter the password normally.
-        // We removed the hardcoded password "allah1234" to prevent it from leakage.
-
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: email,
-          password: password,
-        })
-
-        if (!signInError) {
-          router.push("/library")
-          router.refresh()
-          return
-        }
-
-        throw signInError
-      } catch (err: any) {
-        console.error("Auth error:", err.message)
-        setError("Ошибка авторизации: " + err.message)
-        setLoading(false)
-        return
-      }
-    }
-
     try {
       if (isLogin) {
-        // Just log in directly if they are already registered
-        const authEmail = email === "admin" ? "admin@activereader.com" : email
-        // Removed hardcoded admin password "admin-password-123"
+        const authEmail = email === "admin" ? "admin@reread.com" : email
         const authPassword = password
 
         const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -126,10 +108,9 @@ export default function AuthPage() {
 
         if (signInError) throw signInError
 
-        router.push("/library")
+        router.push(returnTo)
         router.refresh()
       } else {
-        // REGISTRATION logic: Call signUp and then show the code window
         const { error: signUpError } = await supabase.auth.signUp({
           email: email,
           password: password,
@@ -163,7 +144,7 @@ export default function AuthPage() {
               <BookOpen className="w-8 h-8 text-primary" />
             </div>
           </div>
-          <h1 className="text-3xl font-serif font-bold tracking-tight">ActiveReader</h1>
+          <h1 className="text-3xl font-serif font-bold tracking-tight">ReRead</h1>
           <p className="text-sm text-muted-foreground">
             {awaitingCode
               ? "Введите код доступа для подтверждения регистрации"
@@ -205,6 +186,8 @@ export default function AuthPage() {
                   className="bg-muted/30"
                   autoComplete="username"
                   suppressHydrationWarning
+                  aria-invalid={!!error}
+                  aria-describedby={error ? "auth-error" : undefined}
                 />
               </div>
               <div className="space-y-2">
@@ -220,6 +203,8 @@ export default function AuthPage() {
                     className="bg-muted/30 pr-10"
                     autoComplete={isLogin ? "current-password" : "new-password"}
                     suppressHydrationWarning
+                    aria-invalid={!!error}
+                    aria-describedby={error ? "auth-error" : undefined}
                   />
                   <Button
                     type="button"
@@ -240,14 +225,22 @@ export default function AuthPage() {
           )}
 
           {error && (
-            <div className="flex items-center gap-2 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2">
+            <div
+              id="auth-error"
+              role="alert"
+              className="flex items-center gap-2 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2"
+            >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="flex items-center gap-2 p-3 text-sm text-green-600 bg-green-500/10 border border-green-500/20 rounded-lg animate-in fade-in slide-in-from-top-2">
+            <div
+              id="auth-success"
+              role="status"
+              className="flex items-center gap-2 p-3 text-sm text-green-600 bg-green-500/10 border border-green-500/20 rounded-lg animate-in fade-in slide-in-from-top-2"
+            >
               <CheckCircle className="w-4 h-4 shrink-0" />
               <span>{success}</span>
             </div>
@@ -296,10 +289,10 @@ export default function AuthPage() {
       <footer className="w-full mt-auto border-t border-border/10 py-6 px-4 bg-muted/5">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[9px] sm:text-[10px]">
           <div className="flex items-center gap-2 opacity-50">
-            <span className="font-bold tracking-widest uppercase">ActiveReader © {new Date().getFullYear()}</span>
+            <span className="font-bold tracking-widest uppercase">ReRead © {new Date().getFullYear()}</span>
           </div>
           <div className="opacity-40 font-medium">
-            Поддержка: <a href="mailto:support@activereader.com" className="hover:text-foreground underline underline-offset-4">support@activereader.com</a>
+            Поддержка: <a href="mailto:support@reread.com" className="hover:text-foreground underline underline-offset-4">support@reread.com</a>
           </div>
         </div>
       </footer>

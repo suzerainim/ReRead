@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
-import { X, Type, AlignJustify, Clock, Palette, FileText, Keyboard, Settings, Sparkles, Globe, Book, Activity, Search, Timer, Layout, MousePointer2, Zap } from "lucide-react"
+import { X, Type, AlignJustify, Clock, Palette, FileText, Keyboard, Settings, Sparkles, Globe, Book, Activity, Search, Timer, Layout, MousePointer2, Zap, Info } from "lucide-react"
 import type { ReaderSettings } from "./reader"
 import { Language, translations } from "@/lib/translations"
 import {
@@ -15,6 +15,7 @@ import {
   DialogTitle,
   DialogDescription
 } from "@/components/ui/dialog"
+import { ModalPricing } from "@/components/ui/modal-pricing"
 
 interface SettingsPanelProps {
   intervalMinutes: number
@@ -22,7 +23,6 @@ interface SettingsPanelProps {
   settings: ReaderSettings
   onSettingsChange: (settings: ReaderSettings) => void
   onClose: () => void
-  trialDaysLeft: number
   sessionSeconds: number
   totalSeconds: number
   isOpen?: boolean
@@ -87,7 +87,6 @@ export function SettingsPanel({
   settings,
   onSettingsChange,
   onClose,
-  trialDaysLeft,
   sessionSeconds,
   totalSeconds,
   isOpen = true
@@ -104,7 +103,7 @@ export function SettingsPanel({
   const goalProgress = Math.min(100, (sessionSeconds / (settings.dailyGoalMinutes * 60)) * 100)
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={isOpen} onOpenChange={(open: boolean) => !open && onClose()}>
       <DialogContent className="max-w-200 w-[95%] max-h-[90vh] overflow-y-auto bg-[#0A0A0B] border-white/10 text-zinc-100 p-0 shadow-2xl backdrop-blur-xl">
         <DialogHeader className="px-6 py-4 border-b border-white/5 sticky top-0 bg-[#0A0A0B]/95 backdrop-blur z-20">
           <div className="flex items-center justify-between">
@@ -219,32 +218,9 @@ export function SettingsPanel({
               />
             </div>
 
-            {/* Premium Banner */}
-            <div className={`
-                    p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all
-                    ${trialDaysLeft > 0
-                ? "bg-blue-500/5 border-blue-500/10"
-                : "bg-amber-500/10 border-amber-500/20 shadow-lg shadow-amber-500/5"
-              }
-                `}>
-              <div className="space-y-1">
-                <h4 className={`text-sm font-bold ${trialDaysLeft > 0 ? "text-blue-400" : "text-amber-500"}`}>
-                  {trialDaysLeft > 0 ? "Пробный период" : "Бесплатная версия"}
-                </h4>
-                <p className="text-[10px] text-muted-foreground leading-relaxed max-w-xs">
-                  {trialDaysLeft > 0
-                    ? `У вас осталось ${trialDaysLeft} д. полного доступа ко всем AI-функциям. Попробуйте всё!`
-                    : "Пробный период завершен. Часть AI-функций ограничена. Переходите на Премиум!"
-                  }
-                </p>
-              </div>
-              <Button size="sm" className={`
-                    h-9 px-4 rounded-xl font-bold transition-all gap-2
-                    ${trialDaysLeft > 0 ? "bg-blue-600 hover:bg-blue-700" : "bg-primary hover:scale-105"}
-                    `}>
-                <Sparkles className="w-3.5 h-3.5" />
-                {trialDaysLeft > 0 ? "Продлить" : "Купить Премиум"}
-              </Button>
+            {/* Pricing & Support */}
+            <div className="pt-2">
+              <ModalPricing />
             </div>
 
             <div className="grid gap-6 sm:grid-cols-2">
@@ -355,7 +331,6 @@ export function SettingsPanel({
                           : "bg-muted/30 border-border/50 hover:bg-muted/50 text-foreground"
                         }
                         `}
-                      style={{ fontFamily: font.value }}
                     >
                       {font.name}
                     </button>
@@ -428,12 +403,48 @@ export function SettingsPanel({
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-lg bg-muted/20 border border-border/50">
                   <div className="space-y-0.5">
+                    <Label className="text-[11px] font-bold">{(t as any).scrollMode}</Label>
+                    <p className="text-[10px] text-muted-foreground italic">Режим бесконечной ленты (FBReader)</p>
+                  </div>
+                  <Switch
+                    checked={settings.scrollMode}
+                    onCheckedChange={(val) => onSettingsChange({ ...settings, scrollMode: val })}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg bg-muted/20 border border-border/50">
+                  <div className="space-y-0.5">
+                    <Label className="text-[11px] font-bold">{(t as any).twoColumns}</Label>
+                    <p className="text-[10px] text-muted-foreground italic">Разделение текста на две колонки</p>
+                  </div>
+                  <Switch
+                    checked={settings.twoColumns}
+                    onCheckedChange={(val) => onSettingsChange({ ...settings, twoColumns: val })}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg bg-muted/20 border border-border/50">
+                  <div className="space-y-0.5">
                     <Label className="text-[11px] font-bold">Анимация страниц</Label>
                     <p className="text-[10px] text-muted-foreground italic">3D-эффект перелистывания</p>
                   </div>
                   <Switch
                     checked={settings.pageTurnAnimation}
                     onCheckedChange={(val) => onSettingsChange({ ...settings, pageTurnAnimation: val })}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-lg bg-blue-500/5 border border-blue-500/20">
+                  <div className="space-y-0.5">
+                    <Label className="text-[11px] font-bold flex items-center gap-2">
+                      <Activity className="w-3 h-3 text-blue-400" />
+                      Панель отладки
+                    </Label>
+                    <p className="text-[10px] text-blue-400/60 italic">FPS, RAM и мониторинг DOM</p>
+                  </div>
+                  <Switch
+                    checked={settings.showPerformance}
+                    onCheckedChange={(val) => onSettingsChange({ ...settings, showPerformance: val })}
                   />
                 </div>
               </div>
@@ -471,49 +482,12 @@ export function SettingsPanel({
               </div>
             </div>
 
-            {/* Дополнительные настройки */}
-            <div className="pt-4 border-t border-border space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label className="text-sm font-medium">{t.twoColumns}</Label>
-                  <p className="text-[10px] text-muted-foreground">Оптимально для широких мониторов</p>
-                </div>
-                <button
-                  onClick={() => onSettingsChange({ ...settings, twoColumns: !settings.twoColumns })}
-                  className={`
-                        relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background
-                        ${settings.twoColumns ? "bg-primary" : "bg-muted"}
-                    `}
-                >
-                  <span
-                    className={`
-                        pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform
-                        ${settings.twoColumns ? "translate-x-6" : "translate-x-1"}
-                        `}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label className="text-sm font-medium">{t.scrollMode}</Label>
-                  <p className="text-[10px] text-muted-foreground">FBReader style: скролл вместо перелистывания</p>
-                </div>
-                <button
-                  onClick={() => onSettingsChange({ ...settings, scrollMode: !settings.scrollMode })}
-                  className={`
-                        relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background
-                        ${settings.scrollMode ? "bg-primary" : "bg-muted"}
-                    `}
-                >
-                  <span
-                    className={`
-                        pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform
-                        ${settings.scrollMode ? "translate-x-6" : "translate-x-1"}
-                        `}
-                  />
-                </button>
-              </div>
+            {/* Additional Help Tip */}
+            <div className="p-4 rounded-xl bg-blue-500/5 border border-blue-500/10 flex gap-3">
+              <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+              <p className="text-[10px] text-white/50 leading-relaxed italic">
+                <strong>FBReader Mode:</strong> Ваша читалка настроена на непрерывный скролл для максимального комфорта и производительности.
+              </p>
             </div>
           </div>
         </div>

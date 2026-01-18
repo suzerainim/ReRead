@@ -12,7 +12,7 @@ export default function TermsPage() {
                         <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
                             <BookOpen className="w-5 h-5 text-primary" />
                         </div>
-                        <span className="text-xl font-serif font-bold italic tracking-tight">ActiveReader</span>
+                        <span className="text-xl font-serif font-bold italic tracking-tight">ReRead</span>
                     </Link>
                     <Link href="/" className="text-sm font-medium flex items-center gap-2 text-muted-foreground hover:text-foreground">
                         <ArrowLeft className="w-4 h-4" /> Назад
@@ -26,14 +26,14 @@ export default function TermsPage() {
                     <section className="space-y-4">
                         <h2 className="text-xl font-bold">1. Принятие условий</h2>
                         <p>
-                            Используя ActiveReader, вы соглашаетесь с данными условиями. Если вы не согласны, пожалуйста, прекратите использование сервиса.
+                            Используя ReRead, вы соглашаетесь с данными условиями. Если вы не согласны, пожалуйста, прекратите использование сервиса.
                         </p>
                     </section>
 
                     <section className="space-y-4">
                         <h2 className="text-xl font-bold">2. Описание сервиса</h2>
                         <p>
-                            ActiveReader — это платформа для активного чтения электронных книг с использованием искусственного интеллекта для генерации вопросов и проверки понимания текста.
+                            ReRead — это платформа для активного чтения электронных книг с использованием искусственного интеллекта для генерации вопросов и проверки понимания текста.
                         </p>
                     </section>
 
@@ -67,7 +67,7 @@ export default function TermsPage() {
                 </main>
 
                 <footer className="border-t pt-8 text-center text-sm text-muted-foreground">
-                    © 2026 ActiveReader. Все права защищены.
+                    © 2026 ReRead. Все права защищены.
                 </footer>
             </div>
         </div>
