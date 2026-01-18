@@ -5,12 +5,15 @@ import { motion } from "framer-motion"
 import { useSearchParams, useRouter } from "next/navigation"
 import { Language, translations } from "@/lib/translations"
 import { ReadingView } from "./reading-view"
-import { CheckModal } from "./check-modal"
-import { SettingsPanel } from "./settings-panel"
+import dynamic from "next/dynamic"
+
+const SettingsPanel = dynamic(() => import("./settings-panel").then(m => m.SettingsPanel), { ssr: false })
+const CheckModal = dynamic(() => import("./check-modal").then(m => m.CheckModal), { ssr: false })
+const ModalPricing = dynamic(() => import("./ui/modal-pricing").then(m => m.ModalPricing), { ssr: false })
 import { TableOfContents } from "./table-of-contents"
+
 import { Book, Settings, Sun, Moon, Library } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { ModalPricing } from "@/components/ui/modal-pricing"
 import { createClient } from "@/lib/supabase/client"
 import Link from "next/link"
 import { useOnlineStatus } from "@/hooks/use-online-status"
@@ -96,7 +99,7 @@ export function Reader({ initialBook }: { initialBook?: any }) {
     theme: "dark",
     wordsPerPage: 250,
     fontFamily: "serif",
-    twoColumns: false,
+    twoColumns: true,
     fontWeight: 400,
     language: "ru",
     showPerformance: false,
@@ -118,7 +121,7 @@ export function Reader({ initialBook }: { initialBook?: any }) {
     summaryTone: "formal",
     promptStyle: "concise",
     minWordsForSummary: 500,
-    scrollMode: true,
+    scrollMode: false,
     dailyGoalMinutes: 30,
     pageTurnAnimation: true,
   })

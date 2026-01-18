@@ -317,17 +317,28 @@ export function ReadingView({
 
   const measureBlock = useCallback((id: string, node: HTMLDivElement | null) => {
     if (node) {
-      const h = Math.round(node.getBoundingClientRect().height)
-      if (h <= 0) return
-      if (Math.abs((rowCache.current[id] || 0) - h) > 1) {
-        rowCache.current[id] = h
-        pendingHeightsRef.current[id] = h
-        if (heightUpdateTimeoutRef.current) clearTimeout(heightUpdateTimeoutRef.current)
-        heightUpdateTimeoutRef.current = setTimeout(() => {
-          setBlockHeights(prev => { const n = { ...prev, ...pendingHeightsRef.current }; pendingHeightsRef.current = {}; return n; })
-          heightUpdateTimeoutRef.current = null
-        }, 100)
-      }
+      // Use requestIdleCallback or just requestAnimationFrame for non-critical updates
+      requestAnimationFrame(() => {
+        const h = Math.round(node.getBoundingClientRect().height)
+        if (h <= 0) return
+
+        // Only update if height changed significantly to avoid re-render loops
+        if (Math.abs((rowCache.current[id] || 0) - h) > 2) {
+          rowCache.current[id] = h
+          pendingHeightsRef.current[id] = h
+
+          if (heightUpdateTimeoutRef.current) clearTimeout(heightUpdateTimeoutRef.current)
+          heightUpdateTimeoutRef.current = setTimeout(() => {
+            // Batch all measured heights at once
+            setBlockHeights(prev => {
+              const n = { ...prev, ...pendingHeightsRef.current };
+              pendingHeightsRef.current = {};
+              return n;
+            })
+            heightUpdateTimeoutRef.current = null
+          }, 300) // Increased batching time for better performance
+        }
+      })
     }
   }, [])
 
@@ -679,7 +690,16 @@ export function ReadingView({
                       <div className="py-20 text-center">
                         <h1 className="text-5xl font-black mb-4">{bookTitle}</h1>
                         <p className="text-xl text-blue-500 uppercase tracking-widest">{bookAuthor}</p>
-                        {bookCover && <img src={bookCover} alt="Cover" className="w-64 mx-auto mt-10 rounded-xl shadow-2xl" />}
+                        {bookCover && (
+                          <img
+                            src={bookCover}
+                            alt="Cover"
+                            width={256}
+                            height={384}
+                            className="w-64 mx-auto mt-10 rounded-xl shadow-2xl"
+                            fetchPriority="high"
+                          />
+                        )}
                       </div>
                     )}
                     {item.type === 'title' && <h1 className="text-3xl font-black mb-12 mt-12 text-blue-500 tracking-tight text-center">{item.content}</h1>}

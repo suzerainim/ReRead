@@ -515,7 +515,13 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
         >
           <div className="w-12 h-16 rounded-lg overflow-hidden shrink-0 border border-white/10">
             {book.cover_url ? (
-              <img src={book.cover_url} className="w-full h-full object-cover" />
+              <img
+                src={book.cover_url}
+                width={48}
+                height={64}
+                className="w-full h-full object-cover"
+                decoding="async"
+              />
             ) : (
               <div className="w-full h-full bg-white/5 flex items-center justify-center">
                 <BookOpen className="w-4 h-4 text-white/20" />
@@ -595,7 +601,10 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                   <img
                     src={book.cover_url}
                     alt={`${book.title} cover`}
+                    width={200}
+                    height={300}
                     className="w-full h-full object-cover brightness-90 group-hover:brightness-110 transition-all duration-700"
+                    decoding="async"
                     onError={(e) => {
                       (e.target as HTMLImageElement).style.display = 'none';
                       const parent = (e.target as HTMLImageElement).parentElement;
@@ -620,7 +629,10 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
                   <img
                     src={book.cover_url}
                     alt={`${book.title} cover`}
+                    width={200}
+                    height={300}
                     className="w-full h-full object-cover brightness-90"
+                    decoding="async"
                     onError={(e) => {
                       (e.target as HTMLImageElement).style.display = 'none';
                       const parent = (e.target as HTMLImageElement).parentElement;

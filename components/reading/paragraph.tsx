@@ -144,12 +144,21 @@ const MemoizedParagraphInternal = ({
                 }
 
                 return (
-                    <figure key={index} className="my-8 block w-full overflow-hidden rounded-2xl border border-white/5 bg-white/5 shadow-2xl min-h-25">
+                    <figure
+                        key={index}
+                        className="my-8 block w-full overflow-hidden rounded-2xl border border-white/5 bg-white/5 shadow-2xl transition-all"
+                        style={{ aspectRatio: "16 / 9" }} // Placeholder aspect ratio to reduce CLS
+                    >
                         <img
                             src={item.src}
                             alt="Illustration"
                             className="block h-auto max-w-full mx-auto max-h-[85vh] object-contain transition-transform duration-700 hover:scale-[1.01]"
                             loading="lazy"
+                            decoding="async" // Better performance
+                            onLoad={(e) => {
+                                // Once loaded, remove the fixed aspect ratio to show true dimensions
+                                (e.target as HTMLElement).parentElement?.style.setProperty('aspect-ratio', 'auto');
+                            }}
                             onError={(e) => {
                                 (e.target as HTMLElement).closest('figure')?.style.setProperty('display', 'none');
                             }}
