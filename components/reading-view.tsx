@@ -20,6 +20,9 @@ import { SelectionTooltip } from "./reading/selection-tooltip"
 import { FloatingQueryBar } from "./reading/floating-query-bar"
 import { MemoizedParagraph } from "./reading/paragraph"
 import type { Note, Bookmark as BookmarkType } from "./reading/types"
+import { useInertialScroll } from "@/hooks/use-inertial-scroll"
+import { useSwipeGesture } from "@/hooks/use-swipe-gesture"
+
 
 const IMG_REGEX = /((?:IMG:)?data:image\/[^;]+;base64,[A-Za-z0-9+/=\s\n\r]+)/gi;
 
@@ -151,6 +154,25 @@ export function ReadingView({
   const isAutoReadingRef = useRef(false)
   const scrollAreaRef = useRef<HTMLDivElement>(null)
 
+  // FBReader-style navigation
+  const { isDragging, velocity } = useInertialScroll(scrollAreaRef, !settings.scrollMode)
+  const { swipeOffset, isAnimating } = useSwipeGesture(
+    scrollAreaRef,
+    () => {
+      // Swipe left - next chapter
+      if (currentChapterIndex < chapters.length - 1) {
+        onChapterChange(currentChapterIndex + 1)
+      }
+    },
+    () => {
+      // Swipe right - previous chapter
+      if (currentChapterIndex > 0) {
+        onChapterChange(currentChapterIndex - 1)
+      }
+    },
+    100 // threshold
+  )
+
   // --- Virtualization ---
   interface VirtualBlock {
     id: string
@@ -222,10 +244,28 @@ export function ReadingView({
           const off = chapter.content.indexOf(t, curPos)
           const finalOff = off !== -1 ? off : curPos
           curPos = finalOff + t.length
-          const isImg = t.startsWith("IMG:") || t.includes("<img")
-          blocks.push({ id: `ch-${chIdx}-p-${pIdx}`, chapterIndex: chIdx, content: t, type: 'paragraph', offsetInChapter: finalOff, estimatedHeight: isImg ? 400 : 150 })
+
+          // STRICT image detection: only actual markers, not text mentioning images
+          const isImgMarker = /^\[\[IMAGE:[^\]]+\]\]$/.test(t)
+          const isOldImgFormat = t.startsWith("IMG:data:image") && t.length > 1000
+          const isImg = isImgMarker || isOldImgFormat
+
+          // Reduced height to prevent explosion (was 800, now 500)
+          blocks.push({
+            id: `ch-${chIdx}-p-${pIdx}`,
+            chapterIndex: chIdx,
+            content: t,
+            type: 'paragraph',
+            offsetInChapter: finalOff,
+            estimatedHeight: isImg ? 500 : 150
+          })
         })
       })
+
+      // Diagnostic logging
+      const imgBlocks = blocks.filter(b => b.estimatedHeight > 200).length
+      console.log(`[VirtualBlocks] Total: ${blocks.length}, Images: ${imgBlocks}, Chapters: ${chapters.length}`)
+
       setVirtualBlocks(blocks)
       console.timeEnd("ReadingView:ProcessingContent")
     }
@@ -672,6 +712,7 @@ export function ReadingView({
                             onSpeak={() => handleDoubleClickParagraph(item.offsetInChapter)}
                             paragraphOffset={item.offsetInChapter}
                             isChapterStart={item.isChapterStart}
+                            bookId={bookId}
                           />
                         </div>
                       )}
@@ -712,6 +753,7 @@ export function ReadingView({
                           isActive={activeParagraphId === item.id} charIndex={-1} tempoMode={tempoMode}
                           onSpeak={() => handleDoubleClickParagraph(item.offsetInChapter)}
                           paragraphOffset={item.offsetInChapter} isChapterStart={item.isChapterStart}
+                          bookId={bookId}
                         />
                       </div>
                     )}

@@ -5,9 +5,10 @@ import Link from "next/link"
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
-import { SettingsDialog } from "@/components/settings-dialog"
+import { UnifiedSettingsDialog } from "@/components/reader/unified-settings-dialog"
+import { useSettings } from "@/hooks/use-settings"
 import { Button } from "@/components/ui/button"
-import { BookOpen, Plus, Search, Trash2, LogOut, Clock, BookMarked, User, Users, ChevronLeft, Loader2, Upload, Play, BarChart3, Activity, Copy, Check, X } from "lucide-react"
+import { BookOpen, Plus, Search, Trash2, LogOut, Clock, BookMarked, User, Users, ChevronLeft, Loader2, Upload, Play, BarChart3, Activity, Copy, Check, X, Settings } from "lucide-react"
 
 // Lazy load StatsDashboard to reduce initial bundle size
 const StatsDashboard = dynamic(
@@ -87,8 +88,9 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [librarySearchQuery, setLibrarySearchQuery] = useState("")
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const [language, setLanguage] = useState<Language>("ru")
+  const { settings, updateSettings } = useSettings()
   const [mounted, setMounted] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [selectionMarquee, setSelectionMarquee] = useState<{
     active: boolean;
     startX: number;
@@ -109,22 +111,13 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
 
   const mainAreaRef = useRef<HTMLDivElement>(null)
 
-  const t = translations[language].library
+  const t = translations[settings.language].library
 
   const router = useRouter()
   const supabase = createClient()
 
   useEffect(() => {
     setMounted(true)
-    const saved = localStorage.getItem("reader_settings")
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved)
-        if (parsed.language) setLanguage(parsed.language)
-      } catch (e) {
-        console.error("Failed to parse settings", e)
-      }
-    }
   }, [])
 
   // --- Filtering Logic ---
@@ -435,7 +428,6 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
             title: bookData.title,
             author: bookData.author,
             cover_url: bookData.cover,
-            content: bookData.content || bookData.chapters.map((ch: any) => ch.content).join("\n\n"),
             chapters: bookData.chapters,
             total_pages: totalPages,
           })
@@ -444,6 +436,15 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
 
         if (error) throw error
         if (newBook) {
+          // Save images to IndexedDB (Universal Reader Approach)
+          if (bookData.images && (bookData.images instanceof Map || typeof bookData.images === 'object') &&
+            ((bookData.images instanceof Map && bookData.images.size > 0) || Object.keys(bookData.images).length > 0)) {
+            const { saveBookImages } = await import("@/lib/db")
+            await saveBookImages(newBook.id, bookData.images)
+            console.log(`[LibraryView] Saved images to IndexedDB for book ${newBook.id}`)
+          }
+
+
           setBooks(prev => [newBook, ...prev])
           setUploadStatus("Готово!")
           setView("recent_added")
@@ -806,7 +807,15 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
         </nav>
 
         <div className="p-4 border-t border-white/5 space-y-2">
-          <SettingsDialog />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start text-muted-foreground hover:text-white"
+            onClick={() => setIsSettingsOpen(true)}
+          >
+            <Settings className="w-4 h-4 mr-2" />
+            {t.settings}
+          </Button>
           <Button variant="ghost" size="sm" className="w-full justify-start text-white/40 hover:text-red-400 hover:bg-red-400/10 transition-all rounded-xl h-10 px-4" onClick={handleLogout}>
             <LogOut className="w-4 h-4 mr-3" />
             {t.logout}

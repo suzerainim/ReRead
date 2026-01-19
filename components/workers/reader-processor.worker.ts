@@ -40,7 +40,8 @@ self.onmessage = (e: MessageEvent) => {
             const finalOffset = exactOffset !== -1 ? exactOffset : currentSearchPos;
             currentSearchPos = finalOffset + text.length;
 
-            const isImage = text.startsWith("IMG:") || text.includes("<img");
+            // Detection for markers like [[IMAGE:id]] and legacy IMG: format
+            const isImage = text.startsWith("[[IMAGE:") || text.startsWith("IMG:") || text.includes("<img");
 
             let estimatedH = 100;
             if (isImage) {

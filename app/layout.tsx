@@ -4,6 +4,7 @@ import { Merriweather, Inter } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 import { OfflineIndicator } from "@/components/offline-indicator"
+import { PerformanceMonitor } from "@/components/performance-monitor"
 
 const merriweather = Merriweather({
   weight: ["300", "400", "700"],
@@ -81,6 +82,7 @@ export default function RootLayout({
         <div className="flex-1 flex flex-col">
           {children}
           <OfflineIndicator />
+          <PerformanceMonitor />
         </div>
         <Analytics />
       </body>

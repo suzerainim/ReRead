@@ -1,10 +1,11 @@
-// FB2 Parser - парсит XML формат FB2 книг
+// FB2 Parser - FBReader-style image handling with dictionary
 
 export interface FB2Book {
   title: string
   author: string
   chapters: FB2Chapter[]
   cover?: string
+  images: Map<string, string> // NEW: Image dictionary (id -> data:image URL)
 }
 
 export interface FB2Chapter {
@@ -16,7 +17,26 @@ export function parseFB2(xmlString: string): FB2Book {
   const parser = new DOMParser()
   const doc = parser.parseFromString(xmlString, "text/xml")
 
-  // Получаем информацию о книге
+  // ========================================
+  // PHASE 1: Extract ALL images into dictionary (FBReader approach)
+  // ========================================
+  const images = new Map<string, string>()
+  const binaries = doc.querySelectorAll("binary")
+
+  console.log(`[FB2] Found ${binaries.length} binary images`)
+
+  binaries.forEach(binary => {
+    const id = binary.getAttribute("id") || binary.id
+    const contentType = binary.getAttribute("content-type") || "image/jpeg"
+    const base64 = binary.textContent?.replace(/\s/g, "") || ""
+
+    if (id && base64.length > 100) {
+      images.set(id, `data:${contentType};base64,${base64}`)
+      console.log(`[FB2] Loaded: ${id} (${Math.round(base64.length / 1024)}KB)`)
+    }
+  })
+
+  // Get book info
   const titleInfo = doc.querySelector("title-info")
   const title = titleInfo?.querySelector("book-title")?.textContent || "Без названия"
 
@@ -25,27 +45,22 @@ export function parseFB2(xmlString: string): FB2Book {
   const lastName = authorNode?.querySelector("last-name")?.textContent || ""
   const author = `${firstName} ${lastName}`.trim() || "Неизвестный автор"
 
-  // Получаем обложку
+  // Get cover from dictionary
   const coverpageImage = titleInfo?.querySelector("coverpage image")
   let cover: string | undefined
   if (coverpageImage) {
     const href = coverpageImage.getAttribute("l:href") || coverpageImage.getAttribute("xlink:href")
     if (href) {
-      const binaryId = href.replace("#", "")
-      // Case-insensitive search for binary content
-      const binaries = Array.from(doc.querySelectorAll("binary"))
-      const binary = binaries.find(b => b.getAttribute("id") === binaryId || b.id === binaryId)
-
-      if (binary) {
-        const contentType = binary.getAttribute("content-type") || "image/jpeg"
-        cover = `data:${contentType};base64,${binary.textContent?.replace(/\s/g, "")}`
-      }
+      cover = images.get(href.replace("#", ""))
     }
   }
 
-  // Парсим главы из body
+  // Parse chapters
   const body = doc.querySelector("body")
   const chapters: FB2Chapter[] = []
+
+  // Aggressive base64 detector to catch any leaks
+  const BASE64_CLEANER = /([A-Za-z0-9+/=]{100,})/g;
 
   if (body) {
     const sections = body.querySelectorAll(":scope > section")
@@ -53,70 +68,73 @@ export function parseFB2(xmlString: string): FB2Book {
     if (sections.length > 0) {
       sections.forEach((section, index) => {
         const chapterTitle = section.querySelector("title")?.textContent?.trim() || `Глава ${index + 1}`
-        const content = extractTextFromSection(section, doc)
+        let content = extractTextFromSection(section, images)
+
+        // Final safety cleanup: remove any string longer than 100 chars that looks like base64
+        // (unless it's already an IMAGE marker)
+        content = content.replace(BASE64_CLEANER, (match) => {
+          if (match.startsWith("[[IMAGE:")) return match;
+          return "[REMOVED_BASE64_GARBAGE]";
+        });
+
         if (content.trim()) {
           chapters.push({ title: chapterTitle, content })
         }
       })
     } else {
-      // Если нет секций, берём весь текст как одну главу
-      const content = extractTextFromSection(body, doc)
+      let content = extractTextFromSection(body, images)
+      content = content.replace(BASE64_CLEANER, (match) => {
+        if (match.startsWith("[[IMAGE:")) return match;
+        return "[REMOVED_BASE64_GARBAGE]";
+      });
       chapters.push({ title: "Текст", content })
     }
   }
 
-  // Если глав нет, создаём одну из всего текста
   if (chapters.length === 0) {
     const allText = doc.querySelector("body")?.textContent || doc.documentElement.textContent || ""
     chapters.push({ title: "Текст", content: allText })
   }
 
-  return { title, author, chapters, cover }
+  // Cleanup DOM tree to free memory IMMEDIATELY
+  (doc as any) = null;
+
+  console.log(`[FB2] Parsed ${chapters.length} chapters, ${images.size} images. Heap optimized.`);
+
+  return { title, author, chapters, cover, images }
 }
 
-function extractTextFromSection(element: Element, doc: Document): string {
+function extractTextFromSection(element: Element, images: Map<string, string>): string {
   const paragraphs: string[] = []
 
-  // Рекурсивно обрабатываем элементы
   const processNode = (node: Element) => {
-    const tagName = node.tagName.toLowerCase().split(":").pop() || "" // Handle namespaces
+    const tagName = node.tagName.toLowerCase().split(":").pop() || ""
 
     const textTags = ["p", "v", "subtitle", "text-author", "cite", "stanza", "epigraph", "poem"]
+
     if (textTags.includes(tagName)) {
       const text = node.textContent?.trim()
-      if (text) {
-        // Пытаемся понять, не является ли текст по ошибке Base64 (например, картинка в теге <p>)
-        const isSuspicious = text.length > 20 && !text.includes(" ") && /^[A-Za-z0-9+/=]+$/.test(text);
-        if (!isSuspicious) {
+      if (text && text.length > 0) {
+        // Prevent accidental base64 capture inside text nodes
+        if (text.length < 5000) {
           paragraphs.push(text)
         }
       }
     } else if (tagName === "empty-line") {
       paragraphs.push("")
     } else if (tagName === "image") {
+      // ========================================
+      // KEY: Use SHORT marker instead of full base64!
+      // ========================================
       const href = node.getAttribute("l:href") || node.getAttribute("xlink:href")
       if (href) {
-        const binaryId = href.replace("#", "")
-        const binaries = Array.from(doc.querySelectorAll("binary"))
-        const binary = binaries.find(b => b.getAttribute("id") === binaryId || b.id === binaryId)
+        const imageId = href.replace("#", "")
 
-        if (binary) {
-          const contentType = binary.getAttribute("content-type") || "image/jpeg"
-          const base64 = binary.textContent?.replace(/\s/g, "")
-          if (base64) {
-            paragraphs.push(`IMG:data:${contentType};base64,${base64}`)
-          }
+        if (images.has(imageId)) {
+          paragraphs.push(`[[IMAGE:${imageId}]]`) // ~20 bytes marker!
         }
       }
-    } else if (tagName === "title") {
-      // Пропускаем заголовки - они уже обработаны родителем
-    } else if (tagName === "section") {
-      // Обрабатываем вложенные элементы секции
-      node.childNodes.forEach((child) => {
-        if (child.nodeType === 1) processNode(child as Element)
-      })
     } else {
-      // Для остальных контейнерных элементов - ныряем глубже
       node.childNodes.forEach((child) => {
         if (child.nodeType === 1) processNode(child as Element)
       })

@@ -5,6 +5,7 @@ export interface EPUBBook {
   author: string
   chapters: { title: string; content: string }[]
   cover?: string
+  images: Map<string, string>
 }
 
 export async function parseEPUB(file: File): Promise<EPUBBook> {
@@ -45,6 +46,26 @@ export async function parseEPUB(file: File): Promise<EPUBBook> {
     }
   })
 
+  // Extract all images first
+  const images = new Map<string, string>()
+  const imageItems = Array.from(manifest).filter(item => item.getAttribute("media-type")?.startsWith("image/"))
+
+  for (const item of imageItems) {
+    const id = item.getAttribute("id")
+    const href = item.getAttribute("href")
+    const mediaType = item.getAttribute("media-type")
+    if (id && href) {
+      const filePath = opfDir ? `${opfDir}/${href}` : href
+      const imgFile = zip.file(filePath)
+      if (imgFile) {
+        const base64 = await imgFile.async("base64")
+        images.set(id, `data:${mediaType};base64,${base64}`)
+        // Also map href as ID for HTML lookup
+        images.set(href, `data:${mediaType};base64,${base64}`)
+      }
+    }
+  }
+
   // Читаем главы
   const chapters: { title: string; content: string }[] = []
 
@@ -60,8 +81,7 @@ export async function parseEPUB(file: File): Promise<EPUBBook> {
     if (!htmlContent) continue
 
     const htmlDoc = parser.parseFromString(htmlContent, "text/html")
-    const chapterDir = filePath.split("/").slice(0, -1).join("/")
-    const bodyText = await extractTextFromHTML(htmlDoc.body, zip, chapterDir)
+    const bodyText = await extractTextFromHTML(htmlDoc.body, images)
 
     // Пытаемся найти заголовок главы
     const h1 = htmlDoc.querySelector("h1, h2, h3")?.textContent?.trim()
@@ -77,20 +97,13 @@ export async function parseEPUB(file: File): Promise<EPUBBook> {
   const coverMeta = opfDoc.querySelector('meta[name="cover"]')
   const coverId = coverMeta?.getAttribute("content")
   if (coverId) {
-    const coverItem = manifestMap.get(coverId)
-    if (coverItem) {
-      const coverPath = opfDir ? `${opfDir}/${coverItem.href}` : coverItem.href
-      const coverData = await zip.file(coverPath)?.async("base64")
-      if (coverData) {
-        cover = `data:${coverItem.mediaType};base64,${coverData}`
-      }
-    }
+    cover = images.get(coverId)
   }
 
-  return { title, author, chapters, cover }
+  return { title, author, chapters, cover, images }
 }
 
-async function extractTextFromHTML(element: Element, zip: any, currentDir: string): Promise<string> {
+async function extractTextFromHTML(element: Element, images: Map<string, string>): Promise<string> {
   const paragraphs: string[] = []
   let currentParagraph = ""
 
@@ -112,18 +125,10 @@ async function extractTextFromHTML(element: Element, zip: any, currentDir: strin
         flushParagraph()
         let src = el.getAttribute("src") || el.getAttribute("xlink:href") || el.getAttribute("href")
         if (src) {
-          const resolvedPath = src.startsWith("/") ? src.slice(1) : (currentDir ? `${currentDir}/${src}` : src)
-          const cleanPath = resolvedPath.split("/").reduce((acc: string[], part) => {
-            if (part === "..") acc.pop()
-            else if (part !== ".") acc.push(part)
-            return acc
-          }, []).join("/")
-
-          const imgFile = zip.file(cleanPath)
-          if (imgFile) {
-            const base64 = (await imgFile.async("base64")).replace(/\s/g, "")
-            const ext = cleanPath.split(".").pop()?.toLowerCase() || "jpeg"
-            paragraphs.push(`IMG:data:image/${ext};base64,${base64}`)
+          // Find by href in our images map
+          const imageId = src.split('/').pop() || src
+          if (images.has(src) || images.has(imageId)) {
+            paragraphs.push(`[[IMAGE:${src}]]`)
           }
         }
       } else if (tag === "br") {

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useMemo } from "react"
+import React, { useMemo, useState, useEffect } from "react"
 
 interface ParagraphProps {
     text: string
@@ -13,9 +13,70 @@ interface ParagraphProps {
     onSpeak?: () => void
     isChapterStart?: boolean
     paragraphOffset?: number
+    bookId?: string
 }
 
-const IMG_REGEX = /((?:IMG:)?data:image\/[^;]+;base64,[A-Za-z0-9+/=\s\n\r]+)/gi;
+// Sub-component for lazy loading from IndexedDB
+const LazyImage = ({ bookId, imageId }: { bookId: string, imageId: string }) => {
+    const [src, setSrc] = useState<string | null>(null);
+
+    useEffect(() => {
+        let isMounted = true;
+        const load = async () => {
+            try {
+                const { getBookImage } = await import("@/lib/db");
+                const data = await getBookImage(bookId, imageId);
+                if (isMounted && data) setSrc(data);
+            } catch (err) {
+                console.error(`[Paragraph] Failed to fetch image ${imageId}:`, err);
+            }
+        };
+        load();
+        return () => { isMounted = false; };
+    }, [bookId, imageId]);
+
+    if (!src) return (
+        <div className="w-full aspect-video bg-zinc-800/10 animate-pulse rounded-2xl my-8 flex items-center justify-center text-zinc-400 text-xs">
+            Загрузка изображения...
+        </div>
+    );
+
+    return (
+        <figure className="my-10 block w-full overflow-hidden rounded-2xl border border-white/5 bg-white/5 shadow-2xl transition-all">
+            <img
+                src={src}
+                alt=""
+                className="block h-auto max-w-full mx-auto max-h-[85vh] object-contain transition-transform duration-700 hover:scale-[1.01]"
+                loading="lazy"
+                decoding="async"
+            />
+        </figure>
+    );
+};
+
+// Sub-component for TTS word highlighting to prevent parent re-renders
+const TtsHighlight = ({ text, charIndex, active }: { text: string, charIndex: number, active: boolean }) => {
+    if (!active || charIndex < 0 || charIndex >= text.length) return <>{text}</>;
+
+    let start = charIndex;
+    while (start > 0 && !/\s/.test(text[start - 1])) start--;
+    let end = charIndex;
+    while (end < text.length && !/\s/.test(text[end])) end++;
+
+    const before = text.slice(0, start);
+    const word = text.slice(start, end);
+    const after = text.slice(end);
+
+    return (
+        <>
+            {before}
+            <mark className="bg-blue-500/30 text-white rounded px-0.5 border-b-2 border-blue-400">
+                {word}
+            </mark>
+            {after}
+        </>
+    );
+};
 
 const MemoizedParagraphInternal = ({
     text,
@@ -24,180 +85,65 @@ const MemoizedParagraphInternal = ({
     theme,
     isActive,
     charIndex = -1,
-    tempoMode = 'off',
     onSpeak,
     isChapterStart,
-    paragraphOffset
+    paragraphOffset,
+    bookId
 }: ParagraphProps) => {
 
-    // Helper to convert base64 to Blob
-    const b64toBlob = (b64Data: string, contentType = '', sliceSize = 512) => {
-        const byteCharacters = atob(b64Data);
-        const byteArrays = [];
-        for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
-            const slice = byteCharacters.slice(offset, offset + sliceSize);
-            const byteNumbers = new Array(slice.length);
-            for (let i = 0; i < slice.length; i++) {
-                byteNumbers[i] = slice.charCodeAt(i);
-            }
-            const byteArray = new Uint8Array(byteNumbers);
-            byteArrays.push(byteArray);
-        }
-        return new Blob(byteArrays, { type: contentType });
-    }
-
-    // 1. Разбиваем контент на текстовые блоки и блоки изображений
+    // 1. Split by images (fastest)
     const contentParts = useMemo(() => {
         if (!text) return [];
         if (text === "---" || text === "***") return [{ type: 'hr' }];
 
-        const parts = text.split(IMG_REGEX);
         const result: any[] = [];
+        const markerPattern = /\[\[IMAGE:([^\]]+)\]\]/g;
+        let lastPos = 0;
+        let match;
 
-        parts.forEach((part) => {
-            if (!part) return;
-
-            const trimmed = part.trim();
-            const clean = trimmed.replace("IMG:", "").replace(/\s/g, "");
-
-            // Проверка на Base64 изображение
-            const isBase64Img = trimmed.includes("data:image/");
-
-            // Проверка на сырые бинарные данные (магические числа)
-            // PNG: \x89PNG, JPEG: \xff\xd8\xff, GIF: GIF8, PDF: %PDF
-            const isBinary = /^(\x89PNG|\xff\xd8\xff|GIF8|%PDF)/.test(part);
-
-            if (isBase64Img) {
-                // Игнорируем слишком мелкие "куски" картинок (мусор), которые короче 1000 символов
-                if (clean.length > 1000) {
-                    result.push({ type: 'image', src: clean, isBlob: false });
-                }
-            } else if (isBinary) {
-                try {
-                    let type = "image/png";
-                    if (part.startsWith("%PDF")) type = "application/pdf";
-                    else if (part.startsWith("\xff\xd8\xff")) type = "image/jpeg";
-                    else if (part.startsWith("GIF8")) type = "image/gif";
-
-                    const bytes = new Uint8Array(part.length);
-                    for (let i = 0; i < part.length; i++) bytes[i] = part.charCodeAt(i);
-                    const blob = new Blob([bytes], { type });
-                    const url = URL.createObjectURL(blob);
-                    result.push({ type: 'image', src: url, isBlob: true, blobType: type });
-                } catch (e) {
-                    console.error("Binary to blob failed", e);
-                }
-            } else {
-                // Детектор бинарного мусора (Base64), который иногда протекает в текст
-                const isLikelyBase64Garbage = part.length > 20 && !part.includes(" ") && /^[A-Za-z0-9+/=]+$/.test(part);
-                const nonPrintable = (part.match(/[^\x20-\x7E\s]/g) || []).length;
-
-                if (isLikelyBase64Garbage || (nonPrintable / part.length > 0.3 && part.length > 100)) {
-                    return;
-                }
-                result.push({ type: 'text', content: part });
+        while ((match = markerPattern.exec(text)) !== null) {
+            const beforeMatch = text.slice(lastPos, match.index);
+            if (beforeMatch && beforeMatch.trim()) {
+                result.push({ type: 'text', content: beforeMatch });
             }
-        });
+            result.push({ type: 'imageMarker', imageId: match[1] });
+            lastPos = markerPattern.lastIndex;
+        }
+
+        const remaining = text.slice(lastPos);
+        if (remaining && remaining.trim()) result.push({ type: 'text', content: remaining });
 
         return result;
     }, [text]);
 
-    // Cleanup Object URLs
-    React.useEffect(() => {
-        return () => {
-            contentParts.forEach(part => {
-                if (part.isBlob && part.src.startsWith('blob:')) {
-                    URL.revokeObjectURL(part.src);
-                }
-            });
-        };
-    }, [contentParts]);
-
-    // Рендеринг частей
+    // 2. Render content with zero layout shift styles
     const renderedContent = useMemo(() => {
         return contentParts.map((item, index) => {
-            if (item.type === 'hr') {
-                return <hr key={index} className="my-12 border-t border-white/10 w-1/3 mx-auto" />;
-            }
+            if (item.type === 'hr') return <hr key={index} className="my-12 border-t border-white/10 w-1/3 mx-auto" />;
+            if (item.type === 'imageMarker' && bookId) return <LazyImage key={index} bookId={bookId} imageId={item.imageId} />;
 
-            if (item.isBase64 || item.type === 'image') {
-                let finalSrc = item.src;
-
-                // Optimized image rendering with automatic cleanup
-                return (
-                    <figure
-                        key={index}
-                        className="my-8 block w-full overflow-hidden rounded-2xl border border-white/5 bg-white/5 shadow-2xl transition-all"
-                        style={{ display: 'none' }} // Hide by default until validated
-                    >
-                        <img
-                            src={item.src}
-                            alt=""
-                            className="block h-auto max-w-full mx-auto max-h-[85vh] object-contain transition-transform duration-700 hover:scale-[1.01]"
-                            loading="lazy"
-                            decoding="async"
-                            onLoad={(e) => {
-                                const img = e.target as HTMLImageElement;
-                                if (img.naturalWidth > 10 && img.naturalHeight > 10) {
-                                    img.closest('figure')?.style.setProperty('display', 'block');
-                                }
-                            }}
-                            onError={(e) => {
-                                (e.target as HTMLElement).closest('figure')?.style.setProperty('display', 'none');
-                            }}
-                        />
-                    </figure>
-                );
-            }
-
-            // Рендеринг текста
             const txt = item.content;
+            if (!txt) return null;
+
+            // Handle search highlighting
             const highlights = [...multiHighlights];
             if (searchQuery.trim()) highlights.push(searchQuery.trim());
 
-            // If this paragraph is active and we have a charIndex, we need to highlight the current word
-            if (isActive && charIndex >= 0 && charIndex < txt.length) {
-                // Find word boundaries around charIndex
-                let start = charIndex;
-                while (start > 0 && !/\s/.test(txt[start - 1])) start--;
-                let end = charIndex;
-                while (end < txt.length && !/\s/.test(txt[end])) end++;
-
-                const before = txt.slice(0, start);
-                const word = txt.slice(start, end);
-                const after = txt.slice(end);
-
-                return (
-                    <span key={index}>
-                        {before}
-                        <mark className="bg-blue-500/30 text-white rounded px-0.5 border-b-2 border-blue-400 shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-all duration-200">
-                            {word}
-                        </mark>
-                        {after}
-                    </span>
-                );
-            }
-
             const renderStyled = (content: string) => {
-                // Буквица для начала главы
                 if (isChapterStart && index === 0 && content.length > 5) {
                     const first = content.charAt(0);
                     const rest = content.slice(1);
                     return (
                         <>
-                            <span className="float-left text-7xl font-bold mr-4 mt-1 leading-[0.8] text-inherit select-none opacity-90">
-                                {first}
-                            </span>
-                            {rest}
+                            <span className="float-left text-7xl font-bold mr-4 mt-1 leading-[0.8] opacity-90 select-none">{first}</span>
+                            <TtsHighlight text={rest} charIndex={charIndex - 1} active={isActive} />
                         </>
                     );
                 }
-                return content;
+                return <TtsHighlight text={content} charIndex={charIndex} active={isActive} />;
             };
 
-            if (highlights.length === 0) {
-                return <span key={index}>{renderStyled(txt)}</span>;
-            }
+            if (highlights.length === 0) return <span key={index}>{renderStyled(txt)}</span>;
 
             const sortedH = highlights.filter(h => h.length > 0).sort((a, b) => b.length - a.length);
             const pattern = `(${sortedH.map(h => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`;
@@ -207,32 +153,34 @@ const MemoizedParagraphInternal = ({
                 <span key={index}>
                     {textParts.map((tp: string, i: number) => {
                         const isMatch = highlights.some(h => tp.toLowerCase() === h.toLowerCase());
-                        const final = (index === 0 && i === 0) ? renderStyled(tp) : tp;
-                        return isMatch ? <mark key={i} className="bg-blue-500/40 text-white rounded-md px-0.5">{tp}</mark> : final;
+                        return isMatch ? (
+                            <mark key={i} className="bg-blue-500/40 text-white rounded-md px-0.5">{tp}</mark>
+                        ) : (
+                            (index === 0 && i === 0) ? renderStyled(tp) : <TtsHighlight text={tp} charIndex={charIndex} active={isActive} />
+                        );
                     })}
                 </span>
             );
         });
-    }, [contentParts, multiHighlights, searchQuery, isChapterStart]);
+    }, [contentParts, multiHighlights, searchQuery, isChapterStart, isActive, charIndex, bookId]);
 
     return (
         <div
-            className={`paragraph-wrapper ${isActive ? 'bg-blue-500/5 ring-1 ring-blue-500/10' : ''}`}
+            className={`paragraph-wrapper transition-all duration-300 ${isActive ? 'bg-blue-500/5 ring-1 ring-blue-500/20 shadow-[0_4px_20px_-4px_rgba(59,130,246,0.15)] scale-[1.02]' : 'hover:bg-white/5'}`}
             data-offset={paragraphOffset}
             onDoubleClick={onSpeak}
             lang="ru"
             style={{
-                textIndent: (text.includes("data:image") || text.startsWith("IMG:") || isChapterStart) ? "0" : "2em",
-                padding: isActive ? "16px 20px" : "0",
-                margin: "0 0 24px 0",
-                borderRadius: "12px",
+                textIndent: (text.includes("IMAGE") || isChapterStart) ? "0" : "2em",
+                padding: "16px 20px", // FIXED: Always same padding to prevent layout shifts
+                margin: "0 0 12px 0",
+                borderRadius: "16px",
                 lineHeight: "1.8",
-                fontSize: "1.15rem",
+                fontSize: "1.2rem",
                 textAlign: "justify",
-                color: isActive ? undefined : (theme === "sepia" ? "#5c4b37" : "inherit"),
+                color: theme === "sepia" ? "#5c4b37" : (theme === "night-plus" ? "#AAAAAA" : "inherit"),
                 wordBreak: "break-word",
-                hyphens: "auto",
-                WebkitHyphens: "auto"
+                hyphens: "auto"
             }}
         >
             <div className="relative">
