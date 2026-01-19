@@ -68,15 +68,10 @@ const MemoizedParagraphInternal = ({
             const isBinary = /^(\x89PNG|\xff\xd8\xff|GIF8|%PDF)/.test(part);
 
             if (isBase64Img) {
-                let src = clean;
-                if (!src.startsWith("data:")) {
-                    // Пытаемся определить формат по началу base64
-                    let mime = "image/jpeg";
-                    if (clean.startsWith("iVBORw0KGgo")) mime = "image/png";
-                    else if (clean.startsWith("R0lGODlh") || clean.startsWith("R0lGODsh")) mime = "image/gif";
-                    src = `data:${mime};base64,${clean}`;
+                // Игнорируем слишком мелкие "куски" картинок (мусор), которые короче 1000 символов
+                if (clean.length > 1000) {
+                    result.push({ type: 'image', src: clean, isBlob: false });
                 }
-                result.push({ type: 'image', src, isBlob: false });
             } else if (isBinary) {
                 try {
                     let type = "image/png";
@@ -93,17 +88,14 @@ const MemoizedParagraphInternal = ({
                     console.error("Binary to blob failed", e);
                 }
             } else {
-                // Если в тексте остались куски "IMG:", чистим их
-                const cleanText = part.replace(/IMG:/g, "").trim();
-                if (cleanText) {
-                    // Дополнительная проверка: не является ли этот кусок огромным куском "мусора" (бинарщины)
-                    const nonPrintable = (part.match(/[^\x20-\x7E\s]/g) || []).length;
-                    if (nonPrintable / part.length > 0.3 && part.length > 100) {
-                        // Это явно бинарный мусор, не рендерим как текст
-                        return;
-                    }
-                    result.push({ type: 'text', content: part });
+                // Детектор бинарного мусора (Base64), который иногда протекает в текст
+                const isLikelyBase64Garbage = part.length > 20 && !part.includes(" ") && /^[A-Za-z0-9+/=]+$/.test(part);
+                const nonPrintable = (part.match(/[^\x20-\x7E\s]/g) || []).length;
+
+                if (isLikelyBase64Garbage || (nonPrintable / part.length > 0.3 && part.length > 100)) {
+                    return;
                 }
+                result.push({ type: 'text', content: part });
             }
         });
 
@@ -128,36 +120,27 @@ const MemoizedParagraphInternal = ({
                 return <hr key={index} className="my-12 border-t border-white/10 w-1/3 mx-auto" />;
             }
 
-            if (item.type === 'image') {
-                if (item.blobType === 'application/pdf') {
-                    return (
-                        <div key={index} className="my-6 p-4 bg-white/5 border border-white/10 rounded-xl flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 bg-red-500/20 rounded flex items-center justify-center">
-                                    <span className="text-[10px] font-bold text-red-400">PDF</span>
-                                </div>
-                                <span className="text-sm font-medium">Document File</span>
-                            </div>
-                            <a href={item.src} download="document.pdf" className="text-xs text-blue-400 hover:underline">Download</a>
-                        </div>
-                    );
-                }
+            if (item.isBase64 || item.type === 'image') {
+                let finalSrc = item.src;
 
+                // Optimized image rendering with automatic cleanup
                 return (
                     <figure
                         key={index}
                         className="my-8 block w-full overflow-hidden rounded-2xl border border-white/5 bg-white/5 shadow-2xl transition-all"
-                        style={{ aspectRatio: "16 / 9" }} // Placeholder aspect ratio to reduce CLS
+                        style={{ display: 'none' }} // Hide by default until validated
                     >
                         <img
                             src={item.src}
-                            alt="Illustration"
+                            alt=""
                             className="block h-auto max-w-full mx-auto max-h-[85vh] object-contain transition-transform duration-700 hover:scale-[1.01]"
                             loading="lazy"
-                            decoding="async" // Better performance
+                            decoding="async"
                             onLoad={(e) => {
-                                // Once loaded, remove the fixed aspect ratio to show true dimensions
-                                (e.target as HTMLElement).parentElement?.style.setProperty('aspect-ratio', 'auto');
+                                const img = e.target as HTMLImageElement;
+                                if (img.naturalWidth > 10 && img.naturalHeight > 10) {
+                                    img.closest('figure')?.style.setProperty('display', 'block');
+                                }
                             }}
                             onError={(e) => {
                                 (e.target as HTMLElement).closest('figure')?.style.setProperty('display', 'none');

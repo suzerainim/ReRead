@@ -1,15 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import {
-    AreaChart,
-    Area,
-    XAxis,
-    YAxis,
-    CartesianGrid,
-    Tooltip,
-    ResponsiveContainer
-} from "recharts"
+import { useMemo, useState, useEffect, useRef } from "react"
 import {
     Flame,
     Clock,
@@ -116,6 +107,9 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
         }
     ]
 
+    // Simple bar chart with CSS
+    const maxMinutes = Math.max(...activityData.map(d => d.minutes), 1)
+
     return (
         <div className="flex flex-col gap-8 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Header Cards */}
@@ -139,7 +133,7 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
 
             {/* Main Charts Row */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Activity Chart */}
+                {/* Activity Chart - CSS-based */}
                 <div className="lg:col-span-2 bg-[#18181b] border border-white/5 rounded-3xl p-4 sm:p-8 flex flex-col gap-6">
                     <div className="flex items-center justify-between">
                         <div>
@@ -152,26 +146,27 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
                         </div>
                     </div>
 
-                    <div className="h-75 w-full mt-4">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={activityData}>
-                                <defs>
-                                    <linearGradient id="colorMin" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                                    </linearGradient>
-                                </defs>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                                <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: 'rgba(255,255,255,0.3)', fontSize: 10 }} dy={10} />
-                                <YAxis hide />
-                                <Tooltip
-                                    contentStyle={{ backgroundColor: '#1c1c1e', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 20px 40px rgba(0,0,0,0.4)', fontSize: '11px', color: '#fff' }}
-                                    itemStyle={{ color: '#3b82f6' }}
-                                    cursor={{ stroke: 'rgba(59,130,246,0.2)', strokeWidth: 2 }}
-                                />
-                                <Area type="monotone" dataKey="minutes" stroke="#3b82f6" strokeWidth={4} fillOpacity={1} fill="url(#colorMin)" animationDuration={1000} />
-                            </AreaChart>
-                        </ResponsiveContainer>
+                    {/* CSS Bar Chart */}
+                    <div className="h-64 w-full flex items-end gap-2 mt-4 px-2">
+                        {activityData.map((item, i) => {
+                            const height = (item.minutes / maxMinutes) * 100
+                            return (
+                                <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
+                                    <div className="relative w-full flex flex-col justify-end h-full">
+                                        <div
+                                            className="w-full rounded-t-lg bg-gradient-to-t from-blue-600 to-blue-400 transition-all duration-500 hover:from-blue-500 hover:to-blue-300 cursor-pointer"
+                                            style={{ height: `${height}%`, minHeight: item.minutes > 0 ? '4px' : '0' }}
+                                            title={`${item.day}: ${item.minutes} мин`}
+                                        />
+                                        {/* Tooltip on hover */}
+                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#1c1c1e] border border-white/10 rounded-lg text-[10px] text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                                            {item.minutes} мин
+                                        </div>
+                                    </div>
+                                    <span className="text-[9px] text-white/30 font-medium">{item.day.slice(0, 2)}</span>
+                                </div>
+                            )
+                        })}
                     </div>
                 </div>
 
@@ -309,4 +304,3 @@ export function StatsDashboard({ books, onClose }: StatsDashboardProps) {
         </div>
     )
 }
-

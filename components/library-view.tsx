@@ -2,12 +2,26 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import Link from "next/link"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { Button } from "@/components/ui/button"
 import { BookOpen, Plus, Search, Trash2, LogOut, Clock, BookMarked, User, Users, ChevronLeft, Loader2, Upload, Play, BarChart3, Activity, Copy, Check, X } from "lucide-react"
-import { StatsDashboard } from "@/components/dashboard/stats-dashboard"
+
+// Lazy load StatsDashboard to reduce initial bundle size
+const StatsDashboard = dynamic(
+  () => import("@/components/dashboard/stats-dashboard").then(mod => ({ default: mod.StatsDashboard })),
+  {
+    loading: () => (
+      <div className="flex flex-col items-center justify-center py-20 animate-pulse">
+        <Loader2 className="w-8 h-8 text-blue-500 animate-spin mb-4" />
+        <p className="text-sm text-white/40">Загрузка статистики...</p>
+      </div>
+    ),
+    ssr: false
+  }
+)
 import { parseFB2, isFB2File } from "@/lib/fb2-parser"
 import { parseEPUB, isEPUBFile } from "@/lib/epub-parser"
 import { parsePDF, isPDFFile } from "@/lib/pdf-parser"
@@ -163,9 +177,9 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
           <Search className="w-10 h-10 text-white/20" />
         )}
       </div>
-      <h3 className="text-xl font-bold mb-2">
+      <h2 className="text-xl font-bold mb-2">
         {type === 'no_books' ? "Ваша библиотека пуста" : "Ничего не найдено"}
-      </h3>
+      </h2>
       <p className="text-white/40 max-w-xs mx-auto mb-8 text-sm">
         {type === 'no_books'
           ? "Загрузите свою первую книгу в формате TXT, FB2, EPUB или PDF, чтобы начать чтение."
@@ -517,6 +531,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
             {book.cover_url ? (
               <img
                 src={book.cover_url}
+                alt={`Обложка книги ${book.title}`}
                 width={48}
                 height={64}
                 className="w-full h-full object-cover"
@@ -529,7 +544,7 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
             )}
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-bold text-white truncate">{book.title}</h3>
+            <p className="text-sm font-bold text-white truncate">{book.title}</p>
             <p className="text-[10px] text-white/40 uppercase tracking-widest">{book.author || "Автор неизвестен"}</p>
           </div>
           <div className="flex items-center gap-6 px-4">
@@ -542,10 +557,12 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
               </div>
             )}
             <Button
+              id={`delete-book-${book.id}`}
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-white/20 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all"
               onClick={(e) => { e.stopPropagation(); handleDelete(book.id); }}
+              aria-label={`Удалить книгу ${book.title}`}
             >
               <Trash2 className="w-4 h-4" />
             </Button>
@@ -665,12 +682,14 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
               </div>
 
               <button
+                id={`delete-btn-grid-${book.id}`}
                 className="absolute top-3 right-3 p-2 bg-black/60 hover:bg-red-500 backdrop-blur-md rounded-xl transition-all opacity-0 group-hover:opacity-100 text-white z-10 translate-y-2 group-hover:translate-y-0"
                 onClick={(e) => {
                   e.preventDefault()
                   e.stopPropagation()
                   handleDelete(book.id)
                 }}
+                aria-label={`Удалить книгу ${book.title}`}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -715,14 +734,14 @@ export function LibraryView({ books: initialBooks, userId }: LibraryViewProps) {
         <div className="space-y-1 px-1">
           <div className="cursor-pointer" onClick={(e) => isSelectionMode ? handleBookClick(e, book.id) : null}>
             {isSelectionMode ? (
-              <h3 className={`text-[13px] lg:text-[15px] font-bold leading-tight line-clamp-2 transition-all duration-300 ${isSelected ? "text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]" : "text-white/90"}`}>
+              <p className={`text-[13px] lg:text-[15px] font-bold leading-tight line-clamp-2 transition-all duration-300 ${isSelected ? "text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.3)]" : "text-white/90"}`}>
                 {book.title}
-              </h3>
+              </p>
             ) : (
               <Link href={`/read?book=${book.id}`}>
-                <h3 className="text-[13px] lg:text-[15px] font-bold text-white/90 leading-tight line-clamp-2 group-hover:text-blue-400 transition-all duration-300">
+                <p className="text-[13px] lg:text-[15px] font-bold text-white/90 leading-tight line-clamp-2 group-hover:text-blue-400 transition-all duration-300">
                   {book.title}
-                </h3>
+                </p>
               </Link>
             )}
             <p className={`text-[11px] uppercase tracking-widest font-medium truncate transition-colors duration-300 ${isSelected ? "text-blue-400/60" : "text-white/30"}`}>{book.author || "Неизвестный автор"}</p>

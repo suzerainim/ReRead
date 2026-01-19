@@ -249,9 +249,9 @@ export function ReadingView({
     let activePId: string | null = null
     const globalOffset = isPlaying ? currentCharIndex + speechStartOffsetRef.current : -1
 
-    const BUFFER = 2000
+    const BUFFER = settings.twoColumns ? 4000 : 2000
     const visibleStart = Math.max(0, scrollTop - BUFFER)
-    const visibleEnd = Math.min(total, scrollTop + viewportHeight + BUFFER)
+    const visibleEnd = Math.min(total, scrollTop + (settings.twoColumns ? viewportHeight * 2 : viewportHeight) + BUFFER)
 
     let startIndex = 0
     if (virtualBlocks.length > 0) {
@@ -395,9 +395,11 @@ export function ReadingView({
   }, [currentChapterIndex, virtualBlocks, blockHeights, scrollTop, settings.scrollMode, chapters])
 
   const { viewCurrentPage, viewTotalPages } = useMemo(() => {
-    const vh = viewportHeight || 800, total = Math.ceil(totalHeight / vh) || 1
-    return { viewCurrentPage: Math.min(Math.floor((scrollTop + vh * 0.3) / vh) + 1, total), viewTotalPages: total }
-  }, [totalHeight, viewportHeight, scrollTop])
+    const vh = viewportHeight || 800
+    const effectiveVh = settings.twoColumns ? vh * 2 : vh
+    const total = Math.ceil(totalHeight / effectiveVh) || 1
+    return { viewCurrentPage: Math.min(Math.floor((scrollTop + effectiveVh * 0.3) / effectiveVh) + 1, total), viewTotalPages: total }
+  }, [totalHeight, viewportHeight, scrollTop, settings.twoColumns])
 
   const overallProgress = (scrollTop / (totalHeight - viewportHeight || 1)) * 100
 
@@ -590,14 +592,14 @@ export function ReadingView({
       </div>
 
       <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
-        {/* Nav Bars (FBReader Style) */}
+        {/* Nav Bars (FBReader Style) - Always Visible */}
         <div
           className="absolute left-0 top-0 bottom-0 w-12 sm:w-16 z-30 cursor-pointer group flex items-center justify-center"
           onClick={e => { e.stopPropagation(); handleDiscreteNavigation('prev'); }}
           title={t.prevPage}
         >
-          <div className="h-1/2 w-4 sm:w-6 bg-black/20 backdrop-blur-md rounded-r-2xl border border-white/5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-500 -translate-x-full group-hover:translate-x-0">
-            <ChevronLeft className="w-5 h-5 text-white/40" />
+          <div className="h-1/2 w-4 sm:w-6 bg-black/20 backdrop-blur-md rounded-r-2xl border border-white/5 flex items-center justify-center opacity-60 hover:opacity-100 transition-all duration-300">
+            <ChevronLeft className="w-5 h-5 text-white/60 group-hover:text-white" />
           </div>
         </div>
 
@@ -606,8 +608,8 @@ export function ReadingView({
           onClick={e => { e.stopPropagation(); handleDiscreteNavigation('next'); }}
           title={t.nextPage}
         >
-          <div className="h-1/2 w-4 sm:w-6 bg-black/20 backdrop-blur-md rounded-l-2xl border border-white/5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-500 translate-x-full group-hover:translate-x-0">
-            <ChevronRight className="w-5 h-5 text-white/40" />
+          <div className="h-1/2 w-4 sm:w-6 bg-black/20 backdrop-blur-md rounded-l-2xl border border-white/5 flex items-center justify-center opacity-60 hover:opacity-100 transition-all duration-300">
+            <ChevronRight className="w-5 h-5 text-white/60 group-hover:text-white" />
           </div>
         </div>
 
@@ -656,10 +658,10 @@ export function ReadingView({
             style={{ height: totalHeight, position: 'relative' }}
           >
             {settings.twoColumns ? (
-              <div className="relative w-full h-full">
-                <div className="fb-divider" />
-                <div style={{ columnCount: 2, columnGap: "6rem", height: "100%", columnFill: "auto" }} className="w-full">
-                  {currentChapterBlocks.map((item, idx) => (
+              <div className="relative w-full min-h-full">
+                <div className="fb-divider" aria-hidden="true" />
+                <div style={{ columnCount: 2, columnGap: "4rem", columnFill: "balance", minHeight: "100%" }} className="w-full">
+                  {virtualItems.map((item, idx) => (
                     <div key={item.id} className={`break-inside-avoid mb-6 ${!settings.scrollMode ? "animate-in fade-in duration-700" : ""}`}>
                       {item.type === 'title' && <h1 className="text-2xl font-black mb-8 tracking-tight text-blue-500 text-center">{item.content}</h1>}
                       {item.type === 'paragraph' && (
@@ -669,7 +671,7 @@ export function ReadingView({
                             isActive={activeParagraphId === item.id} charIndex={-1} tempoMode={tempoMode}
                             onSpeak={() => handleDoubleClickParagraph(item.offsetInChapter)}
                             paragraphOffset={item.offsetInChapter}
-                            isChapterStart={idx > 0 && currentChapterBlocks[idx - 1].type === 'title'}
+                            isChapterStart={item.isChapterStart}
                           />
                         </div>
                       )}

@@ -151,12 +151,12 @@ export function ReadingHeader({
                             <div className="flex items-center gap-1 text-[10px] font-mono text-white/40">
                                 <span>{currentSearchResultIndex + 1} / {searchResults.length}</span>
                                 <div className="flex items-center ml-2 border-l border-white/10 pl-2">
-                                    <button onClick={goToPrevSearchResult} className="p-1 hover:text-white"><ChevronUp className="w-3 h-3" /></button>
-                                    <button onClick={goToNextSearchResult} className="p-1 hover:text-white"><ChevronDown className="w-3 h-3" /></button>
+                                    <button id="search-prev-btn" onClick={goToPrevSearchResult} className="p-1 hover:text-white" aria-label="Предыдущий результат"><ChevronUp className="w-3 h-3" /></button>
+                                    <button id="search-next-btn" onClick={goToNextSearchResult} className="p-1 hover:text-white" aria-label="Следующий результат"><ChevronDown className="w-3 h-3" /></button>
                                 </div>
                             </div>
                         )}
-                        <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full text-white/40 hover:text-white" onClick={() => setShowSearch(false)}>
+                        <Button id="search-close-btn" variant="ghost" size="icon" className="h-7 w-7 rounded-full text-white/40 hover:text-white" onClick={() => setShowSearch(false)} aria-label="Закрыть поиск">
                             <X className="w-4 h-4" />
                         </Button>
                     </div>
@@ -164,15 +164,17 @@ export function ReadingHeader({
                     <>
                         {/* Left Side: Navigation & Chapter Info */}
                         <div className="flex items-center gap-1.5 sm:gap-3 overflow-hidden">
-                            <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-white/40 hover:text-white" onClick={handleSafeClose} title="В главное меню">
+                            <Button id="home-btn" variant="ghost" size="icon" className="h-8 w-8 sm:h-7 sm:w-7 text-white/40 hover:text-white" onClick={handleSafeClose} title="В главное меню" aria-label="В главное меню">
                                 <Home className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                             </Button>
 
                             <div className="h-4 w-px bg-white/10 mx-0.5" />
 
                             <button
+                                id="toc-btn"
                                 onClick={onToggleToc}
                                 className="group flex flex-col items-start overflow-hidden hover:bg-white/5 px-2 py-0.5 rounded-lg transition-all"
+                                aria-label="Открыть содержание"
                             >
                                 <div className="flex items-center gap-2">
                                     <span className="text-[9px] font-black text-blue-500 uppercase tracking-[0.15em] whitespace-nowrap opacity-80 group-hover:opacity-100 transition-opacity">ГЛАВА {currentChapterIndex + 1}</span>
@@ -189,7 +191,7 @@ export function ReadingHeader({
                             <div className="flex sm:hidden">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-white">
+                                        <Button id="mobile-more-btn" variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-white" aria-label="Дополнительные инструменты">
                                             <MoreVertical className="w-4 h-4" />
                                         </Button>
                                     </DropdownMenuTrigger>
@@ -256,31 +258,37 @@ export function ReadingHeader({
                             {/* Desktop/Tablet Tools */}
                             <div className="hidden sm:flex items-center gap-1">
                                 <Button
+                                    id="notes-panel-btn"
                                     variant="ghost"
                                     size="icon"
                                     className={`h-7 w-7 transition-colors ${showNotesPanel ? 'text-purple-400 bg-purple-500/10' : 'text-gray-400 hover:text-white'}`}
                                     onClick={() => setShowNotesPanel(!showNotesPanel)}
                                     title={t.notes}
+                                    aria-label={t.notes}
                                 >
                                     <List className="w-3.5 h-3.5" />
                                 </Button>
 
                                 <Button
+                                    id="pricing-btn"
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 text-blue-400/80 hover:text-blue-400"
                                     onClick={onShowPricing}
                                     title="Тарифы"
+                                    aria-label="Тарифы"
                                 >
                                     <Zap className="w-3.5 h-3.5" />
                                 </Button>
 
                                 <Button
+                                    id="ai-recap-btn"
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 text-amber-500/80 hover:text-amber-500"
                                     onClick={handleGenerateRecap}
                                     title={t.aiRecap}
+                                    aria-label={t.aiRecap}
                                 >
                                     <Sparkles className="w-3.5 h-3.5" />
                                 </Button>
@@ -290,11 +298,13 @@ export function ReadingHeader({
                                 <div className="flex items-center gap-1">
                                     <div className="relative">
                                         <Button
+                                            id="speed-picker-btn"
                                             variant="ghost"
                                             size="icon"
                                             className={`h-7 w-7 transition-colors ${showSpeedPicker ? 'text-amber-500 bg-amber-500/10' : 'text-gray-400 hover:text-white'}`}
                                             onClick={() => setShowSpeedPicker(!showSpeedPicker)}
                                             title="Скорость"
+                                            aria-label="Настроить скорость чтения"
                                         >
                                             <Zap className="w-3.5 h-3.5" />
                                         </Button>
@@ -314,22 +324,26 @@ export function ReadingHeader({
                                     </div>
 
                                     <Button
+                                        id="tempo-mode-btn"
                                         variant="ghost"
                                         size="icon"
                                         className={`h-7 w-7 transition-colors ${tempoMode === 'smooth' ? 'text-cyan-400 bg-cyan-500/10' : 'text-gray-400 hover:text-white'}`}
                                         onClick={() => setTempoMode(tempoMode === 'smooth' ? 'off' : 'smooth')}
                                         title="Темп"
+                                        aria-label="Режим темпа"
                                     >
                                         <Activity className="w-3.5 h-3.5" />
                                     </Button>
 
                                     <div className="relative">
                                         <Button
+                                            id="voice-picker-btn"
                                             variant="ghost"
                                             size="icon"
                                             className={`h-7 w-7 transition-colors ${showVoicePicker ? 'text-blue-400 bg-blue-500/10' : 'text-gray-400 hover:text-white'}`}
                                             onClick={() => setShowVoicePicker(!showVoicePicker)}
                                             title="Голос"
+                                            aria-label="Выбрать голос чтения"
                                         >
                                             {voiceId.includes("uk") ? <Volume2 className="w-3.5 h-3.5" /> : <Headphones className="w-3.5 h-3.5" />}
                                         </Button>
@@ -390,11 +404,13 @@ export function ReadingHeader({
 
                                     {canDownload && (
                                         <Button
+                                            id="download-audio-btn"
                                             variant="ghost"
                                             size="icon"
                                             className="h-7 w-7 text-blue-400 hover:text-blue-300"
                                             onClick={downloadAudio}
                                             title={t.download}
+                                            aria-label={t.download}
                                         >
                                             <Download className="w-3.5 h-3.5" />
                                         </Button>
@@ -420,11 +436,13 @@ export function ReadingHeader({
                                 </div>
 
                                 <Button
+                                    id="header-settings-btn"
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 text-white/40 hover:text-white"
                                     onClick={onToggleSettings}
                                     title={t.settings}
+                                    aria-label={t.settings}
                                 >
                                     <Settings className="w-3.5 h-3.5" />
                                 </Button>

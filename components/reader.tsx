@@ -1,16 +1,19 @@
 "use client"
 
 import { useState, useCallback, useEffect } from "react"
-import { motion } from "framer-motion"
 import { useSearchParams, useRouter } from "next/navigation"
 import { Language, translations } from "@/lib/translations"
-import { ReadingView } from "./reading-view"
 import dynamic from "next/dynamic"
 
+// Lazy load heavy components
+const ReadingView = dynamic(() => import("./reading-view").then(m => ({ default: m.ReadingView })), {
+  ssr: false,
+  loading: () => <div className="flex items-center justify-center h-screen bg-black"><div className="text-white">Загрузка...</div></div>
+})
 const SettingsPanel = dynamic(() => import("./settings-panel").then(m => m.SettingsPanel), { ssr: false })
 const CheckModal = dynamic(() => import("./check-modal").then(m => m.CheckModal), { ssr: false })
 const ModalPricing = dynamic(() => import("./ui/modal-pricing").then(m => m.ModalPricing), { ssr: false })
-import { TableOfContents } from "./table-of-contents"
+const TableOfContents = dynamic(() => import("./table-of-contents").then(m => m.TableOfContents), { ssr: false })
 
 import { Book, Settings, Sun, Moon, Library } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -354,10 +357,8 @@ export function Reader({ initialBook }: { initialBook?: any }) {
       {/* Floating Dynamic Header */}
       {mounted && !state.isReading && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-100 w-full max-w-[95%] sm:max-w-[90%] md:max-w-3xl pointer-events-none">
-          <motion.header
-            initial={{ y: -20, opacity: 0, scale: 0.95 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            className="w-full flex items-center justify-between px-4 sm:px-6 py-2.5 bg-[#1c1c1e]/40 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] pointer-events-auto"
+          <header
+            className="w-full flex items-center justify-between px-4 sm:px-6 py-2.5 bg-[#1c1c1e]/40 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] pointer-events-auto animate-in fade-in slide-in-from-top-4 duration-300"
           >
             <div className="flex items-center gap-4">
               <Link href="/" className="flex items-center gap-3 group">
@@ -394,7 +395,7 @@ export function Reader({ initialBook }: { initialBook?: any }) {
                 </Button>
               </div>
             </div>
-          </motion.header>
+          </header>
         </div>
       )}
 
