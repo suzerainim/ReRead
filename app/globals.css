@@ -6,77 +6,41 @@
 /* Переключили цвета - теперь dark по умолчанию в стиле FBReader */
 :root {
   --radius: 0.65rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #0b0f1a;
+  --foreground: #e5e7eb;
+  --card: #111827;
+  --card-foreground: #e5e7eb;
+  --popover: #0f172a;
+  --popover-foreground: #e5e7eb;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #0f172a;
+  --secondary-foreground: #e5e7eb;
+  --muted: #111827;
+  --muted-foreground: #9ca3af;
+  --accent: #1f2937;
+  --accent-foreground: #e5e7eb;
+  --destructive: #ef4444;
+  --border: #1f2937;
+  --input: #1f2937;
+  --ring: #2563eb;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #0f172a;
+  --sidebar-foreground: #e5e7eb;
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #111827;
+  --sidebar-accent-foreground: #e5e7eb;
+  --sidebar-border: #1f2937;
+  --sidebar-ring: #2563eb;
 
-  /* FBReader reading colors */
-  --reading-bg: oklch(0.98 0.01 85);
-  --reading-text: oklch(0.25 0.02 50);
-}
-
-/* Тёмная тема в стиле FBReader - мягкий чёрный с тёплым оттенком */
-.dark {
-  --background: oklch(0.12 0.01 260);
-  --foreground: oklch(0.88 0.01 85);
-  --card: oklch(0.15 0.01 260);
-  --card-foreground: oklch(0.88 0.01 85);
-  --popover: oklch(0.15 0.01 260);
-  --popover-foreground: oklch(0.88 0.01 85);
-  --primary: oklch(0.65 0.15 220);
-  --primary-foreground: oklch(0.12 0 0);
-  --secondary: oklch(0.22 0.01 260);
-  --secondary-foreground: oklch(0.88 0.01 85);
-  --muted: oklch(0.2 0.01 260);
-  --muted-foreground: oklch(0.6 0.01 85);
-  --accent: oklch(0.22 0.01 260);
-  --accent-foreground: oklch(0.88 0.01 85);
-  --destructive: oklch(0.5 0.2 25);
-  --destructive-foreground: oklch(0.9 0.05 25);
-  --border: oklch(0.25 0.01 260);
-  --input: oklch(0.2 0.01 260);
-  --ring: oklch(0.65 0.15 220);
-  --sidebar: oklch(0.1 0.01 260);
-  --sidebar-foreground: oklch(0.88 0.01 85);
-  --sidebar-primary: oklch(0.65 0.15 220);
-  --sidebar-primary-foreground: oklch(0.12 0 0);
-  --sidebar-accent: oklch(0.18 0.01 260);
-  --sidebar-accent-foreground: oklch(0.88 0.01 85);
-  --sidebar-border: oklch(0.22 0.01 260);
-  --sidebar-ring: oklch(0.65 0.15 220);
-
-  /* FBReader dark reading colors */
-  --reading-bg: oklch(0.12 0.01 260);
-  --reading-text: oklch(0.82 0.02 85);
+  --reading-bg: #0f172a;
+  --reading-text: #e5e7eb;
 }
 
 .sepia {
