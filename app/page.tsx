@@ -1,301 +1,176 @@
 "use client"
+import {
+  BookOpen,
+  Book,
+  Library,
+  Clock3,
+  BarChart3,
+  Bookmark,
+  UserRound,
+  Globe,
+  Search,
+  Upload,
+  ChevronDown,
+  Settings,
+  Sparkles,
+  Zap,
+  Waves,
+  Home,
+  ArrowLeft,
+  ArrowRight,
+} from "lucide-react"
 
-import type React from "react"
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
-import Link from "next/link"
-import { createClient } from "@/lib/supabase/client"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { BookOpen, Loader2, Eye, EyeOff, AlertCircle, CheckCircle, Mail } from "lucide-react"
+const libraryBooks = [
+  {
+    id: "bk-1",
+    title: "Благоволитель",
+    author: "Джонатан Литтелл",
+    cover: "linear-gradient(140deg, #0f172a, #111827 45%, #7f1d1d 100%)",
+  },
+]
 
-import { useSearchParams } from "next/navigation"
+const quickActions = [
+  { label: "Списки", icon: Book },
+  { label: "Фокус", icon: Zap },
+  { label: "AI", icon: Sparkles, active: true },
+]
 
-export default function AuthPage() {
-  const [isLogin, setIsLogin] = useState(true)
+const navItems = [
+  { label: "Недавно добавленные", icon: Clock3 },
+  { label: "Недавно открытые", icon: BookOpen },
+  { label: "Статистика", icon: BarChart3 },
+  { label: "Все книги", icon: Library, active: true },
+  { label: "Авторы", icon: UserRound },
+  { label: "Сетевые каталоги", icon: Globe },
+  { label: "Закладки", icon: Bookmark },
+]
 
-  const [accessCode, setAccessCode] = useState("")
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState("")
-  const [success, setSuccess] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
-  const [awaitingCode, setAwaitingCode] = useState(false)
-  const [tempUser, setTempUser] = useState<{ email: string, password: string } | null>(null)
-
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const supabase = createClient()
-
-  const returnTo = searchParams.get("returnTo") || "/library"
-  const messageParam = searchParams.get("message")
-
-  useEffect(() => {
-    const checkUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (session) {
-        router.push(returnTo)
-      }
-    }
-    checkUser()
-  }, [router, supabase, returnTo])
-
-  useEffect(() => {
-    if (messageParam === "auth_required" && !error) {
-      setError("Пожалуйста, войдите в аккаунт для доступа к библиотеке")
-    }
-  }, [messageParam, error])
-
-  const handleAuth = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    setError("")
-    setSuccess("")
-
-    // PHASE 2: PROCESSING THE 6-DIGIT VERIFICATION CODE
-    if (awaitingCode) {
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        email: tempUser?.email || email,
-        token: accessCode,
-        type: "signup",
-      })
-
-      if (verifyError) {
-        setError("Неверный или истекший код подтверждения")
-        setLoading(false)
-        return
-      }
-
-      setSuccess("Аккаунт успешно подтвержден!")
-      setTimeout(() => {
-        router.push(returnTo)
-        router.refresh()
-      }, 1500)
-      setLoading(false)
-      return
-    }
-
-    // PHASE 1: EMAIL/PASSWORD SUBMISSION
-    if (!email || !password) {
-      setError("Пожалуйста, заполните все поля")
-      setLoading(false)
-      return
-    }
-
-    if (email !== "admin" && !email.includes("@")) {
-      setError("Введите корректный адрес электронной почты")
-      setLoading(false)
-      return
-    }
-
-    if (password.length < 6 && email !== "admin" && email !== "aadiskord00@gmail.com") {
-      setError("Пароль должен быть не менее 6 символов")
-      setLoading(false)
-      return
-    }
-
-    try {
-      if (isLogin) {
-        const authEmail = email === "admin" ? "admin@reread.com" : email
-        const authPassword = password
-
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: authEmail,
-          password: authPassword,
-        })
-
-        if (signInError) throw signInError
-
-        router.push(returnTo)
-        router.refresh()
-      } else {
-        const { error: signUpError } = await supabase.auth.signUp({
-          email: email,
-          password: password,
-        })
-
-        if (signUpError) throw signUpError
-
-        setTempUser({ email, password })
-        setAwaitingCode(true)
-        setSuccess("Код подтверждения отправлен на ваш email")
-        setLoading(false)
-      }
-    } catch (err: any) {
-      let message = err.message || "Ошибка авторизации"
-      if (message.includes("Invalid login credentials")) message = "Неверный email или пароль"
-      if (message.includes("User already registered")) message = "Такой пользователь уже существует"
-      setError(message)
-    } finally {
-      if (!success) setLoading(false)
-    }
-  }
-
+export default function HomePage() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-background">
-      <div className="w-full max-w-sm space-y-8 animate-in fade-in zoom-in duration-500 flex-1 flex flex-col justify-center">
-
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="flex justify-center mb-4">
-            <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
-              <BookOpen className="w-8 h-8 text-primary" />
+    <div className="min-h-screen bg-[#0b0f1a] text-foreground">
+      <div className="flex min-h-screen">
+        <aside className="hidden w-72 border-r border-border/70 bg-black/60 px-6 py-8 lg:flex lg:flex-col">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/15">
+              <BookOpen className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <p className="text-lg font-semibold">ActiveReader</p>
+              <p className="text-xs text-muted-foreground">Твоя умная библиотека</p>
             </div>
           </div>
-          <h1 className="text-3xl font-serif font-bold tracking-tight">ReRead</h1>
-          <p className="text-sm text-muted-foreground">
-            {awaitingCode
-              ? "Введите код доступа для подтверждения регистрации"
-              : isLogin ? "С возвращением! Войдите в аккаунт" : "Создайте аккаунт чтобы начать"}
+
+          <nav className="mt-8 space-y-2 text-sm">
+            {navItems.slice(0, 4).map((item) => (
+              <button
+                key={item.label}
+                className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition ${
+                  item.active
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                }`}
+              >
+                <item.icon className="h-4 w-4" />
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          <p className="mt-8 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+            Категории
           </p>
-        </div>
+          <nav className="mt-3 space-y-2 text-sm">
+            {navItems.slice(4).map((item) => (
+              <button
+                key={item.label}
+                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-muted-foreground transition hover:bg-white/5 hover:text-foreground"
+              >
+                <item.icon className="h-4 w-4" />
+                {item.label}
+              </button>
+            ))}
+          </nav>
 
-        {/* Form */}
-        <form onSubmit={handleAuth} className="space-y-4" noValidate suppressHydrationWarning>
-          {awaitingCode ? (
-            <div className="space-y-4 py-4">
-              <div className="flex justify-center">
-                <Input
-                  type="text"
-                  maxLength={6}
-                  placeholder="0 0 0 0 0 0"
-                  value={accessCode}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/[^0-9]/g, "").slice(0, 6)
-                    setAccessCode(val)
-                  }}
-                  className="text-center text-3xl tracking-[1em] font-mono h-16 w-full max-w-70"
-                  autoComplete="off"
-                />
-              </div>
-              <p className="text-center text-xs text-muted-foreground">Мы отправили 6-значный код на {email}</p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="text"
-                  placeholder="name@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="bg-muted/30"
-                  autoComplete="username"
-                  suppressHydrationWarning
-                  aria-invalid={!!error}
-                  aria-describedby={error ? "auth-error" : undefined}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Пароль</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    className="bg-muted/30 pr-10"
-                    autoComplete={isLogin ? "current-password" : "new-password"}
-                    suppressHydrationWarning
-                    aria-invalid={!!error}
-                    aria-describedby={error ? "auth-error" : undefined}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="absolute right-0 top-0 h-full px-3 text-muted-foreground hover:text-foreground"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {error && (
-            <div
-              id="auth-error"
-              role="alert"
-              className="flex items-center gap-2 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {success && (
-            <div
-              id="auth-success"
-              role="status"
-              className="flex items-center gap-2 p-3 text-sm text-green-600 bg-green-500/10 border border-green-500/20 rounded-lg animate-in fade-in slide-in-from-top-2"
-            >
-              <CheckCircle className="w-4 h-4 shrink-0" />
-              <span>{success}</span>
-            </div>
-          )}
-
-          <Button type="submit" className="w-full h-11 text-base font-bold shadow-lg" disabled={loading}>
-            {loading ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : awaitingCode ? (
-              "Подтвердить код"
-            ) : isLogin ? (
-              "Войти"
-            ) : (
-              "Создать аккаунт"
-            )}
-          </Button>
-        </form>
-
-        {!awaitingCode && (
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={() => {
-                setIsLogin(!isLogin)
-                setError("")
-              }}
-              className="text-sm text-muted-foreground hover:text-primary transition-colors"
-            >
-              {isLogin ? (
-                <>Нет аккаунта? <span className="font-medium underline underline-offset-4">Зарегистрироваться</span></>
-              ) : (
-                <>Уже есть аккаунт? <span className="font-medium underline underline-offset-4">Войти</span></>
-              )}
+          <div className="mt-auto space-y-2 pt-8 text-xs text-muted-foreground">
+            <button className="flex w-full items-center gap-2 rounded-xl border border-border/60 px-4 py-2">
+              <Home className="h-4 w-4" />
+              Домашний режим
+            </button>
+            <button className="flex w-full items-center gap-2 rounded-xl border border-border/60 px-4 py-2">
+              <Settings className="h-4 w-4" />
+              Настройки
             </button>
           </div>
-        )}
-      </div>
+        </aside>
 
-      {/* Compliance Footer */}
-      <div className="w-full max-w-sm mt-8 pb-4 flex items-center justify-center gap-4 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">
-        <Link href="/privacy" className="hover:text-foreground transition-colors">Политика конфиденциальности</Link>
-        <span className="opacity-20">|</span>
-        <Link href="/terms" className="hover:text-foreground transition-colors">Условия использования</Link>
-      </div>
+        <div className="flex-1">
+          <header className="flex items-center justify-between border-b border-border/70 bg-black/30 px-6 py-4">
+            <div className="flex items-center gap-3 text-sm text-muted-foreground">
+              <button className="flex items-center gap-2 rounded-lg border border-border/60 px-3 py-2">
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <button className="flex items-center gap-2 rounded-lg border border-border/60 px-3 py-2">
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <button className="hidden items-center gap-2 rounded-lg border border-border/60 px-3 py-2 sm:flex">
+                <Clock3 className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-1 items-center justify-center">
+              <div className="flex w-full max-w-lg items-center gap-3 rounded-full border border-border/70 bg-[#111827]/80 px-4 py-2 text-sm text-muted-foreground">
+                <Search className="h-4 w-4" />
+                Поиск...
+              </div>
+            </div>
+            <button className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white">
+              <Upload className="h-4 w-4" />
+              Добавить
+            </button>
+          </header>
 
-      <footer className="w-full mt-auto border-t border-border/10 py-6 px-4 bg-muted/5">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 text-[9px] sm:text-[10px]">
-          <div className="flex items-center gap-2 opacity-50">
-            <span className="font-bold tracking-widest uppercase">ReRead © {new Date().getFullYear()}</span>
-          </div>
-          <div className="opacity-40 font-medium">
-            Поддержка: <a href="mailto:support@reread.com" className="hover:text-foreground underline underline-offset-4">support@reread.com</a>
-          </div>
+          <main className="px-8 py-8">
+            <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center gap-2">
+                  <Waves className="h-4 w-4 text-primary" />
+                  Сортировать
+                </span>
+                <ChevronDown className="h-4 w-4" />
+                <span className="ml-4 flex items-center gap-2">
+                  <Library className="h-4 w-4 text-primary" />
+                  Просмотреть
+                </span>
+                <ChevronDown className="h-4 w-4" />
+              </div>
+              <button className="flex items-center gap-2 rounded-full border border-border/60 px-3 py-1 text-xs">
+                <Settings className="h-4 w-4" />
+                Сведения
+              </button>
+            </div>
+
+            <div className="mt-10">
+              <p className="text-xs uppercase tracking-[0.3em] text-primary">Моя полка</p>
+              <h1 className="mt-3 text-4xl font-semibold">Библиотека</h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {libraryBooks.length} книга доступна.
+              </p>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {libraryBooks.map((book) => (
+                <div key={book.id} className="w-full max-w-[220px]">
+                  <div
+                    className="aspect-[3/4] rounded-2xl border border-border/70 shadow-[0_20px_40px_rgba(0,0,0,0.4)]"
+                    style={{ background: book.cover }}
+                  />
+                  <p className="mt-4 text-sm font-semibold">{book.title}</p>
+                  <p className="text-xs text-muted-foreground">{book.author}</p>
+                </div>
+              ))}
+            </div>
+          </main>
         </div>
-      </footer>
+      </div>
     </div>
   )
 }
