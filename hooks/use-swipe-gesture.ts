@@ -116,6 +116,5 @@ export function useSwipeGesture(
     return {
         swipeOffset,
         isAnimating,
-        isSwiping: stateRef.current.direction === 'horizontal'
     }
 }

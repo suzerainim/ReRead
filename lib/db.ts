@@ -4,6 +4,7 @@ interface ReaderDB extends DBSchema {
     images: {
         key: string; // `${bookId}_${imageId}`
         value: {
+            key: string; // primary key (matches keyPath)
             bookId: string;
             imageId: string;
             data: string; // base64 data URL
