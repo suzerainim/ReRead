@@ -473,8 +473,10 @@ export function ReadingView({
         if (settings.scrollMode) {
           c.scrollBy({ top: amt, behavior: 'smooth' })
         } else {
+          isSyncingScroll.current = true
           setScrollTop(nextScroll)
-          c.scrollTop = nextScroll
+          c.scrollTo({ top: nextScroll, behavior: 'auto' })
+          setTimeout(() => { isSyncingScroll.current = false }, 50)
         }
       }
     } else {
@@ -485,8 +487,10 @@ export function ReadingView({
         if (settings.scrollMode) {
           c.scrollBy({ top: -amt, behavior: 'smooth' })
         } else {
+          isSyncingScroll.current = true
           setScrollTop(nextScroll)
-          c.scrollTop = nextScroll
+          c.scrollTo({ top: nextScroll, behavior: 'auto' })
+          setTimeout(() => { isSyncingScroll.current = false }, 50)
         }
       }
     }
@@ -693,8 +697,8 @@ export function ReadingView({
           onScroll={e => { if (settings.scrollMode && !isSyncingScroll.current) setScrollTop(e.currentTarget.scrollTop) }}
         >
           <div
-            key={settings.scrollMode ? 'scroll' : `page-${currentChapterIndex}-${viewCurrentPage}`}
-            className={`w-full ${settings.twoColumns ? "max-w-full h-full" : "max-w-3xl min-h-full"} mx-auto flex flex-col ${!settings.scrollMode ? "animate-fbreader-turn" : ""}`}
+            key={settings.scrollMode ? 'scroll' : `chapter-${currentChapterIndex}`}
+            className={`w-full ${settings.twoColumns ? "max-w-full h-full" : "max-w-3xl min-h-full"} mx-auto flex flex-col ${!settings.scrollMode && settings.pageTurnAnimation ? "animate-fbreader-turn" : ""}`}
             style={{ height: totalHeight, position: 'relative' }}
           >
             {settings.twoColumns ? (

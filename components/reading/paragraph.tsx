@@ -55,7 +55,7 @@ const LazyImage = ({ bookId, imageId }: { bookId: string, imageId: string }) => 
 };
 
 // Sub-component for TTS word highlighting to prevent parent re-renders
-const TtsHighlight = ({ text, charIndex, active }: { text: string, charIndex: number, active: boolean }) => {
+const TtsHighlight = ({ text, charIndex, active }: { text: string, charIndex: number, active?: boolean }) => {
     if (!active || charIndex < 0 || charIndex >= text.length) return <>{text}</>;
 
     let start = charIndex;
