@@ -475,7 +475,7 @@ export function ReadingView({
         } else {
           isSyncingScroll.current = true
           setScrollTop(nextScroll)
-          c.scrollTo({ top: nextScroll, behavior: 'auto' })
+          c.scrollTo({ top: nextScroll, behavior: 'instant' })
           setTimeout(() => { isSyncingScroll.current = false }, 50)
         }
       }
@@ -489,7 +489,7 @@ export function ReadingView({
         } else {
           isSyncingScroll.current = true
           setScrollTop(nextScroll)
-          c.scrollTo({ top: nextScroll, behavior: 'auto' })
+          c.scrollTo({ top: nextScroll, behavior: 'instant' })
           setTimeout(() => { isSyncingScroll.current = false }, 50)
         }
       }
