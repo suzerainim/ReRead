@@ -1,0 +1,28 @@
+# Maintainer: Niri Glass Studio contributors
+pkgname=niri-glass-studio
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='GTK4 editor for safely generating and applying Niri window appearance rules'
+arch=('any')
+url='https://example.invalid/niri-glass-studio'
+license=('MIT')
+depends=('python' 'python-gobject' 'gtk4' 'niri')
+makedepends=('python-build' 'python-installer' 'python-wheel')
+checkdepends=('python-pytest')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+  python -m unittest discover -s tests
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+}
